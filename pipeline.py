@@ -402,6 +402,27 @@ def _valid_patterns(n):
     return [(l, d) for (l, d) in PLATE_FORMATS if 2 + l + d == n]
 
 
+GROUP_PENALTY = 4.0
+
+
+def gap_groups(gaps):
+    """Karakterler arası boşluklardan grup sınırlarını çıkarır. Belirgin iki büyük boşluk varsa
+    {i, j} (sınırdan önceki karakter indeksleri) döner, yoksa None. İl kodu daima 2 hanedir (i = 1)."""
+    g = np.asarray(gaps, np.float32)
+    if len(g) < 5:
+        return None
+    med = float(np.median(g)) + 1e-6
+    order = list(np.argsort(-g))
+    a, b = order[0], order[1]
+    third = g[order[2]]
+    if g[b] < 1.8 * med or g[b] < 1.5 * max(third, 0.5):
+        return None
+    grp = {int(a), int(b)}
+    if 1 not in grp or max(grp) > len(g) - 2 or max(grp) < 2:
+        return None
+    return grp
+
+
 def decode(probs: np.ndarray, gaps: np.ndarray = None):
     """probs: (n, C) olasılıklar. Türk plaka gramerine uyan en olası diziyi döner.
 
@@ -410,6 +431,7 @@ def decode(probs: np.ndarray, gaps: np.ndarray = None):
     n = probs.shape[0]
     lp = np.log(np.clip(probs, 1e-6, 1))
     best = None
+    groups = gap_groups(gaps) if gaps is not None and len(gaps) == n - 1 else None
     for (L, D) in _valid_patterns(n):
         # il kodu: 01-81
         il_best, il_score = None, -1e9
@@ -423,7 +445,7 @@ def decode(probs: np.ndarray, gaps: np.ndarray = None):
             j = LETTER_IDX[np.argmax(lp[i, LETTER_IDX])]
             text += CLASSES[j]; score += lp[i, j]; conf.append(probs[i, j])
         for k, i in enumerate(range(2 + L, n)):
-            allowed = DIGIT_IDX[1:] if k == 0 else DIGIT_IDX  # seri 0 ile başlamaz
+            allowed = DIGIT_IDX  # seri 0 ile başlayabilir (34 KT 0204, 41 ASS 055)
             j = allowed[np.argmax(lp[i, allowed])]
             text += CLASSES[j]; score += lp[i, j]; conf.append(probs[i, j])
         # boşluk ipucu: grup sınırlarında büyük boşluk beklenir
@@ -431,6 +453,10 @@ def decode(probs: np.ndarray, gaps: np.ndarray = None):
             g = gaps / (np.median(gaps) + 1e-6)
             bonus = 0.25 * (min(g[1], 3) + min(g[1 + L], 3))
             score += bonus
+            if groups is not None and {1, 1 + L} != groups:
+                # Plakadaki boşluklar grupları açıkça gösteriyorsa (34 | SB | 8378), bu yapıya uymayan
+                # okumalar güçlü şekilde cezalandırılır: B/8, J/9, G/6, S/5, O/0 karışıklığını önler.
+                score -= GROUP_PENALTY * len({1, 1 + L} ^ groups) / 2
         if best is None or score > best[1]:
             best = (text, score, conf)
     if best is None:

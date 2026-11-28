@@ -10,7 +10,7 @@
   "n_feedback_total": 0,
   "n_feedback_used": 0,
   "synthetic_test": {
-    "plate_acc": 0.8438,
+    "plate_acc": 0.9141,
     "char_acc": 0.0,
     "n": 128
   },
@@ -18,37 +18,43 @@
   "train_seconds": 186.4,
   "calibration": {
     "n": 127,
-    "brier": 0.06706801675402072,
+    "brier": 0.051648872328488825,
     "bins": [
       {
         "aralik": "0-50",
-        "n": 10,
-        "ort_guven": 0.14898511454132643,
-        "gercek_dogruluk": 0.1
+        "n": 1,
+        "ort_guven": 0.046262156712526745,
+        "gercek_dogruluk": 0.0
+      },
+      {
+        "aralik": "50-70",
+        "n": 2,
+        "ort_guven": 0.6207004161802526,
+        "gercek_dogruluk": 0.5
       },
       {
         "aralik": "70-90",
-        "n": 48,
-        "ort_guven": 0.8717792952339716,
+        "n": 30,
+        "ort_guven": 0.8752285229118711,
         "gercek_dogruluk": 0.8333333333333334
       },
       {
         "aralik": "90-100",
-        "n": 69,
-        "ort_guven": 0.9516903110240524,
-        "gercek_dogruluk": 0.9855072463768116
+        "n": 94,
+        "ort_guven": 0.9622682459080201,
+        "gercek_dogruluk": 0.9787234042553191
       }
     ]
   },
   "real_test": {
     "esik": 70,
     "referansli": 128,
-    "okuma_orani": 0.9141,
-    "okunanlarda_dogruluk": 0.9231,
-    "uctan_uca_dogruluk": 0.8438,
-    "ham_dogruluk_esiksiz": 0.8516,
+    "okuma_orani": 0.9688,
+    "okunanlarda_dogruluk": 0.9435,
+    "uctan_uca_dogruluk": 0.9141,
+    "ham_dogruluk_esiksiz": 0.9219,
     "pts_okuyamadigi": 6,
-    "pts_okuyamadigindan_okunan": 0
+    "pts_okuyamadigindan_okunan": 1
   },
   "previous_real_test": {
     "esik": 70,
