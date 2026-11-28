@@ -1,60 +1,63 @@
 {
-  "version": "v002",
-  "trained_at": "2026-11-28T14:30:30",
-  "parent": "v001",
-  "n_synthetic_train": 1280,
+  "version": "v005",
+  "trained_at": "2026-11-28T17:00:26",
+  "parent": "v002",
+  "data": "gercek",
+  "n_char_samples": 6359,
+  "n_plate_samples": 828,
+  "n_real_images": 92,
+  "n_synth_support": 0,
   "n_feedback_total": 0,
   "n_feedback_used": 0,
-  "n_char_samples": 29102,
   "synthetic_test": {
-    "plate_acc": 0.946875,
-    "char_acc": 0.9688667496886675,
-    "n": 320
+    "plate_acc": 0.7692,
+    "char_acc": 0.0,
+    "n": 39
   },
-  "feedback_validation": null,
-  "feedback_validation_prev_model": null,
+  "promoted": true,
+  "train_seconds": 14.0,
   "calibration": {
-    "n": 480,
-    "brier": 0.034889228289969855,
+    "n": 38,
+    "brier": 0.06962107948393192,
     "bins": [
       {
         "aralik": "0-50",
-        "n": 6,
-        "ort_guven": 0.1952713392834876,
-        "gercek_dogruluk": 0.16666666666666666
-      },
-      {
-        "aralik": "50-70",
-        "n": 6,
-        "ort_guven": 0.6206407560709294,
-        "gercek_dogruluk": 0.5
+        "n": 5,
+        "ort_guven": 0.08376162311813316,
+        "gercek_dogruluk": 0.0
       },
       {
         "aralik": "70-90",
-        "n": 61,
-        "ort_guven": 0.8241378650452551,
-        "gercek_dogruluk": 0.7704918032786885
+        "n": 19,
+        "ort_guven": 0.8561983206143327,
+        "gercek_dogruluk": 0.8421052631578947
       },
       {
         "aralik": "90-100",
-        "n": 407,
-        "ort_guven": 0.9799191978732361,
-        "gercek_dogruluk": 0.9901719901719902
+        "n": 14,
+        "ort_guven": 0.9509788363562507,
+        "gercek_dogruluk": 1.0
       }
     ]
   },
-  "promoted": true,
-  "train_seconds": 814.2,
-  "validation": {
-    "gercekci": {
-      "plate_acc": 0.9625,
-      "char_acc": 0.9649415692821369,
-      "n": 80
-    },
-    "klasik": {
-      "plate_acc": 0.925,
-      "char_acc": 0.9602649006622517,
-      "n": 80
-    }
+  "real_test": {
+    "esik": 70,
+    "referansli": 39,
+    "okuma_orani": 0.8462,
+    "okunanlarda_dogruluk": 0.9091,
+    "uctan_uca_dogruluk": 0.7692,
+    "ham_dogruluk_esiksiz": 0.7692,
+    "pts_okuyamadigi": 0,
+    "pts_okuyamadigindan_okunan": 0
+  },
+  "previous_real_test": {
+    "esik": 70,
+    "referansli": 39,
+    "okuma_orani": 0.5385,
+    "okunanlarda_dogruluk": 0.5238,
+    "uctan_uca_dogruluk": 0.2821,
+    "ham_dogruluk_esiksiz": 0.3846,
+    "pts_okuyamadigi": 0,
+    "pts_okuyamadigindan_okunan": 0
   }
 }

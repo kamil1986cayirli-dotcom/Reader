@@ -132,17 +132,20 @@ def uncovered_ink(plate_img, segs) -> float:
     # kırpım büyük olasılıkla bir karakteri dışarıda bırakmıştır.
     right_margin = (PLATE_W - max(s.x + s.w for s in segs)) / max(mw, 1.0)
     unc += 1.5 * max(0.0, 0.4 - right_margin) / 0.4
+    # kırpımın sağ kenarına değen, karakter yüksekliğinde mürekkep: kenarda yarım kalmış karakter
+    edge = slice(int(PLATE_W * 0.975), PLATE_W)
+    if (col_in[edge] > 0.3).mean() > 0.5 and (col_out[edge] < 0.35).mean() > 0.5:
+        unc += 1.0
     return unc
 
 
-def quad_iou(a, b, shape) -> float:
-    m1 = np.zeros(shape[:2], np.uint8)
-    m2 = np.zeros(shape[:2], np.uint8)
-    cv2.fillPoly(m1, [order_quad(a).astype(np.int32)], 1)
-    cv2.fillPoly(m2, [order_quad(b).astype(np.int32)], 1)
-    inter = np.logical_and(m1, m2).sum()
-    uni = np.logical_or(m1, m2).sum()
-    return float(inter) / max(uni, 1)
+def quad_iou(a, b, shape=None) -> float:
+    """İki dörtgenin kesişim/birleşim oranı (geometrik, görüntü boyutundan bağımsız ve hızlı)."""
+    a = order_quad(a).astype(np.float32)
+    b = order_quad(b).astype(np.float32)
+    inter, _ = cv2.intersectConvexConvex(a, b)
+    ua = cv2.contourArea(a) + cv2.contourArea(b) - inter
+    return float(inter / ua) if ua > 0 else 0.0
 
 
 # ---------------------------------------------------------------- aday üretimi
@@ -171,6 +174,32 @@ def _contour_quads(binary, W, H, out):
         if len(approx) == 4 and cv2.isContourConvex(approx):
             out.append(order_quad(approx.reshape(4, 2)))
         out.append(order_quad(box))
+
+
+def mask_overlays(img: np.ndarray) -> np.ndarray:
+    """PTS yazılımının görüntüye bastığı alt bilgi bandını (mavi zemin, okunan plaka, tarih) siler.
+
+    Bant okunan plakayı yazı olarak içerdiği için hem eğitimde hem okumada maskelenmelidir.
+    """
+    if img.ndim != 3:
+        return img
+    out = img
+    H = img.shape[0]
+    zone = img[int(H * 0.88):].astype(np.int16)
+    blue = (zone[..., 0] - zone[..., 2] > 35) & (zone[..., 0] > 80)
+    rows = np.where(blue.mean(1) > 0.35)[0]
+    if len(rows) >= 6:
+        out = img.copy()
+        out[int(H * 0.88) + rows.min():] = 0
+    # PTS'nin plaka çevresine çizdiği kırmızı köşe işaretleri (kamera görüntüsü gri tonlu olduğunda)
+    b, g, r = [out[..., i].astype(np.int16) for i in range(3)]
+    sat = np.abs(b - g).mean() + np.abs(g - r).mean()
+    if sat < 12:  # görüntünün kendisi renksiz -> renkli pikseller bindirmedir
+        red = ((r - g > 60) & (r - b > 60)).astype(np.uint8)
+        if red.sum() > 20:
+            red = cv2.dilate(red, np.ones((3, 3), np.uint8))
+            out = cv2.inpaint(out if out is not img else img.copy(), red, 3, cv2.INPAINT_TELEA)
+    return out
 
 
 def generate_candidates(img: np.ndarray, max_cands: int = 200):
@@ -551,6 +580,7 @@ class PlateReader:
     VARIANTS = ((1.0, 1.0), (1.06, 1.06), (1.14, 1.04))
 
     def read(self, img: np.ndarray, top_k: int = 8, return_all: bool = False):
+        img = mask_overlays(img)
         quads = generate_candidates(img)
         if not quads:
             return (Result(), []) if return_all else Result()

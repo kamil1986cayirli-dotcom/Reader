@@ -45,7 +45,7 @@ def _restore_layout():
     if not (root / "config.py").exists():
         return
     (root / "plaka").mkdir(exist_ok=True)
-    for f in ("__init__.py", "config.py", "pipeline.py", "synth.py", "train.py", "realistic.py"):
+    for f in ("__init__.py", "config.py", "pipeline.py", "synth.py", "train.py", "realistic.py", "realdata.py", "batch.py", "train_real.py"):
         if (root / f).exists():
             shutil.copy(root / f, root / "plaka" / f)
     (root / "plaka" / "__init__.py").touch()
@@ -182,7 +182,20 @@ def save_feedback(key, img, result, true_plate, correct):
     })
 
 
+def _real_model_active():
+    try:
+        m = json.loads((MODELS_DIR / current_version() / "meta.json").read_text())
+        return m.get("data") in ("gercek", "hibrit")
+    except Exception:
+        return False
+
+
 def run_training():
+    if _real_model_active():
+        st.info("Aktif model İSPARK gerçek kamera görüntüleriyle eğitildi. Bu ortamda gerçek veri bulunmadığı için "
+                "otomatik eğitim modeli geriletir, bu yüzden atlandı. Doğrulamalar kaydedildi; bir sonraki "
+                "gerçek veri eğitiminde yüksek ağırlıkla kullanılacak.")
+        return None
     with st.status("Model yeniden eğitiliyor...", expanded=True) as s:
         meta = train(log=st.write)
         get_reader.clear()
@@ -192,29 +205,16 @@ def run_training():
 
 
 # ------------------------------------------------------------------ ilk kurulum
-from plaka.synth import DATA_VERSION, generate  # noqa: E402
-
-_ver = SYNTH_DIR / "VERSION"
-if not (SYNTH_DIR / "labels.csv").exists() or not _ver.exists() or _ver.read_text().strip() != DATA_VERSION:
-    bar = st.progress(0.0, text="Eğitim verisi hazırlanıyor (ilk açılışta bir kez, yaklaşık 3 dk)...")
-    generate(1000, seed=42, progress=lambda f: bar.progress(min(1.0, f), text="Eğitim verisi hazırlanıyor..."))
-    bar.empty()
+# Yalnızca İSPARK gerçek fotoğraflarıyla eğitilmiş model kullanılır; sentetik veri üretilmez.
 if current_version() is None:
-    st.info("Henüz eğitilmiş model yok. İlk eğitim birkaç dakika sürer.")
-    if st.button("İlk modeli eğit", type="primary"):
-        run_training()
-        st.rerun()
+    st.error("Model bulunamadı. GitHub reposunun köküne model.joblib ve meta.json dosyalarını yükleyin.")
     st.stop()
 
 version = current_version()
 try:
     reader = get_reader(version)
 except Exception as e:  # farklı scikit-learn sürümüyle kaydedilmiş model vb.
-    st.error(f"Model yüklenemedi ({e}). Bu ortamda yeniden eğitmeniz gerekiyor.")
-    if st.button("Modeli yeniden eğit", type="primary"):
-        (MODELS_DIR / "current.txt").unlink(missing_ok=True)
-        run_training()
-        st.rerun()
+    st.error(f"Model yüklenemedi ({e}). Güncel model.joblib dosyasını yeniden yükleyin.")
     st.stop()
 
 versions = list_versions()
@@ -231,14 +231,23 @@ st.markdown(f"""
 with st.sidebar:
     st.markdown("#### Model")
     if cur_meta:
-        st.markdown(kpi("Test doğruluğu (plaka)", f"%{cur_meta['synthetic_test']['plate_acc'] * 100:.0f}",
-                        f"{version} · {cur_meta['trained_at'][:10]}"), unsafe_allow_html=True)
+        _rt = cur_meta.get("real_test")
+        if _rt:
+            st.markdown(kpi("Gerçek kamera testi (ham)", f"%{_rt['ham_dogruluk_esiksiz'] * 100:.0f}",
+                            f"{version} · {_rt['referansli']} görüntü · {cur_meta['trained_at'][:10]}"), unsafe_allow_html=True)
+        else:
+            st.markdown(kpi("Test doğruluğu (plaka)", f"%{cur_meta['synthetic_test']['plate_acc'] * 100:.0f}",
+                            f"{version} · {cur_meta['trained_at'][:10]}"), unsafe_allow_html=True)
     st.markdown("")
     c1, c2 = st.columns(2)
     c1.metric("Etiket", total_fb)
     c2.metric("Eğitim bekleyen", pending)
-    auto = st.toggle(f"Her {AUTO_RETRAIN_EVERY} etikette otomatik eğit", value=True)
-    if st.button("Modeli şimdi yeniden eğit", width="stretch", disabled=pending == 0):
+    _real = _real_model_active()
+    auto = st.toggle(f"Her {AUTO_RETRAIN_EVERY} etikette otomatik eğit", value=not _real, disabled=_real)
+    if _real:
+        st.caption("Gerçek veriyle eğitilmiş model aktif. Doğrulamalar biriktirilir, "
+                   "yeniden eğitim gerçek veriyle yerelde yapılır.")
+    elif st.button("Modeli şimdi yeniden eğit", width="stretch", disabled=pending == 0):
         run_training()
         st.rerun()
     st.markdown("#### Güven seviyeleri")
@@ -249,23 +258,16 @@ with st.sidebar:
     Puan, "100 benzer okumadan kaçı tamamen doğru" sorusunun karşılığıdır.
     Eşikler gerçek veriyle yeniden belirlenecektir.</div>""", unsafe_allow_html=True)
 
-tab_read, tab_fb, tab_perf = st.tabs(["Plaka Okuma", "Doğrulama Kayıtları", "Model Performansı"])
+tab_read, tab_batch, tab_fb, tab_perf = st.tabs(["Plaka Okuma", "Toplu Test", "Doğrulama Kayıtları", "Model Performansı"])
 
 # ------------------------------------------------------------------ 1) Okuma
 with tab_read:
-    cu, cs = st.columns([4, 1], vertical_alignment="bottom")
-    files = cu.file_uploader("Kamera görüntüsü veya plaka kırpımı yükleyin (birden fazla seçilebilir)",
+    files = st.file_uploader("Kamera görüntüsü veya plaka kırpımı yükleyin (birden fazla seçilebilir)",
                              type=["jpg", "jpeg", "png", "bmp"], accept_multiple_files=True)
-    if cs.button("Örnek görüntüyle dene", width="stretch"):
-        p, _, _ = random.choice(load_synthetic("test"))
-        st.session_state["demo"] = (p.name, p.read_bytes())
-
     inputs = [(f.name, f.getvalue()) for f in (files or [])]
-    if not inputs and "demo" in st.session_state:
-        inputs = [st.session_state["demo"]]
     if not inputs:
-        st.markdown('<div class="muted" style="padding:28px 0">Okuma yapmak için görüntü yükleyin veya örnek '
-                    'görüntüyle deneyin.</div>', unsafe_allow_html=True)
+        st.markdown('<div class="muted" style="padding:28px 0">Okuma yapmak için kamera görüntüsü yükleyin.</div>',
+                    unsafe_allow_html=True)
 
     results = []
     for name, data in inputs:
@@ -334,10 +336,56 @@ with tab_read:
                             st.rerun()
 
     _, pending_now = pending_feedback_count()
-    if auto and pending_now >= AUTO_RETRAIN_EVERY:
+    if auto and pending_now >= AUTO_RETRAIN_EVERY and not _real_model_active():
         st.info(f"{pending_now} yeni etiket birikti, otomatik yeniden eğitim başlıyor.")
         run_training()
         st.rerun()
+
+# ------------------------------------------------------------------ Toplu test
+with tab_batch:
+    import io as _io
+    import zipfile as _zip
+    from plaka.batch import run as batch_run, summarize as batch_summary, to_excel as batch_excel
+    from plaka.realdata import IMG_EXT
+    st.markdown('<div class="muted">Fotoğrafları veya bir zip dosyasını yükleyin. Dosya adı plaka ise '
+                '(ör. <b>34ABC123.jpg</b>) okumanın doğruluğu da ölçülür. Sonuç iki aşamalıdır: '
+                '<b>1. Okudu mu?</b> ve <b>2. Doğru mu?</b></div>', unsafe_allow_html=True)
+    bfiles = st.file_uploader("Fotoğraflar veya zip", type=["jpg", "jpeg", "png", "bmp", "zip"],
+                              accept_multiple_files=True, key="batch_up")
+    th = st.slider("Okundu sayılması için en düşük güven puanı", 0, 99, 70, key="batch_th")
+    if st.button("Toplu testi başlat", type="primary", disabled=not bfiles):
+        items = []
+        for f in bfiles:
+            if f.name.lower().endswith(".zip"):
+                with _zip.ZipFile(_io.BytesIO(f.getvalue())) as z:
+                    for n in z.namelist():
+                        if Path(n).suffix.lower() in IMG_EXT and not n.startswith("__MACOSX"):
+                            items.append((Path(n).name, z.read(n)))
+            else:
+                items.append((f.name, f.getvalue()))
+        bar = st.progress(0.0)
+        df = batch_run(reader, items, th, progress=lambda fr, n: bar.progress(fr, text=f"{n}"))
+        bar.empty()
+        st.session_state["batch_df"], st.session_state["batch_th_used"] = df, th
+    if "batch_df" in st.session_state:
+        df = st.session_state["batch_df"]
+        summ = batch_summary(df, st.session_state["batch_th_used"])
+        k = st.columns(4)
+        get = lambda label: summ.loc[summ["Gösterge"] == label].iloc[0]
+        k[0].markdown(kpi("Toplam", len(df)), unsafe_allow_html=True)
+        r1 = get("1. ÇIKTI: Okundu")
+        k[1].markdown(kpi("1. Okundu", r1["Değer"], r1["Oran"] + " okuma oranı"), unsafe_allow_html=True)
+        r2 = get("2. ÇIKTI: Okunanlarda doğru")
+        k[2].markdown(kpi("2. Okunanlarda doğru", r2["Değer"], r2["Oran"] + " doğruluk"), unsafe_allow_html=True)
+        r3 = get("Referanssızlardan bizim okuduğumuz")
+        k[3].markdown(kpi("PTS'nin okuyamadığı", r3["Değer"], r3["Oran"] + " tarafımızdan okundu"), unsafe_allow_html=True)
+        st.markdown('<div class="sec-title">Özet</div>', unsafe_allow_html=True)
+        st.dataframe(summ, hide_index=True, width="stretch")
+        st.markdown('<div class="sec-title">Detay</div>', unsafe_allow_html=True)
+        st.dataframe(df, hide_index=True, width="stretch", column_config={
+            "guven": st.column_config.ProgressColumn("Güven", min_value=0, max_value=100, format="%d")})
+        st.download_button("Excel raporunu indir", batch_excel(df, summ), file_name="toplu_test_raporu.xlsx",
+                           mime="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")
 
 # ------------------------------------------------------------------ 2) Doğrulama kayıtları
 with tab_fb:
