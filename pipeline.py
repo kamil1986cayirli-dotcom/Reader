@@ -19,6 +19,7 @@ from .config import (CHAR_H, CHAR_W, CLASSES, CLS2IDX, DIGITS, LETTERS,
 
 # Hipotez seçimi ağırlıkları
 W_DROP, W_GARB, W_PLATE = 2.0, 8.0, 0.3
+W_UNC, W_WIDE, W_PRIOR = 1.0, 1.0, 1.0  # dışarıda kalan karakter, birleşik karakter, plaka görünümü
 
 GARBAGE = len(CLASSES)  # "karakter değil" sınıfı (yanlış kesitleri cezalandırır)
 DIGIT_IDX = np.array([CLS2IDX[c] for c in DIGITS])
@@ -76,6 +77,64 @@ def warp_plate(img: np.ndarray, quad: np.ndarray, pad: float = 0.0) -> np.ndarra
     return cv2.warpPerspective(img, M, (PLATE_W, PLATE_H), flags=cv2.INTER_LINEAR, borderMode=cv2.BORDER_REPLICATE)
 
 
+def expand_quad(quad, sx=1.0, sy=1.0):
+    """Dörtgeni kendi eksenleri boyunca büyütür (sx: yatay, sy: dikey)."""
+    q = order_quad(quad)
+    ux = (q[1] - q[0] + q[2] - q[3]) / 2
+    uy = (q[3] - q[0] + q[2] - q[1]) / 2
+    c = q.mean(0)
+    return np.float32([c - ux * sx / 2 - uy * sy / 2, c + ux * sx / 2 - uy * sy / 2,
+                       c + ux * sx / 2 + uy * sy / 2, c - ux * sx / 2 + uy * sy / 2])
+
+
+def plate_prior(warp_bgr) -> float:
+    """Plaka görünümü: açık zemin üzerinde koyu yazı (+ varsa mavi TR şeridi).
+
+    Izgara, hava girişi gibi koyu zeminli çizgili bölgeler negatif puan alır.
+    """
+    g = cv2.cvtColor(warp_bgr, cv2.COLOR_BGR2GRAY) if warp_bgr.ndim == 3 else warp_bgr
+    inner = g[int(PLATE_H * .2):int(PLATE_H * .8), int(PLATE_W * .12):int(PLATE_W * .97)]
+    t, _ = cv2.threshold(inner, 0, 255, cv2.THRESH_BINARY | cv2.THRESH_OTSU)
+    bright = float((inner > t).mean())
+    prior = float(np.clip((bright - 0.5) * 4, -2.0, 0.4))
+    if warp_bgr.ndim == 3:
+        band = warp_bgr[int(PLATE_H * .1):int(PLATE_H * .9), :int(PLATE_W * .09)].astype(np.float32)
+        blue = float((band[..., 0] - (band[..., 1] + band[..., 2]) / 2).mean())
+        if blue > 25:
+            prior += 0.3
+    return prior
+
+
+def uncovered_ink(plate_img, segs) -> float:
+    """Seçilen karakter kutularının dışında kalan, karakter yüksekliğinde koyu bölge miktarı
+    (karakter genişliği cinsinden). Kırpımın dışında kalan ya da atlanan karakteri yakalar."""
+    if not segs:
+        return 0.0
+    g = cv2.cvtColor(plate_img, cv2.COLOR_BGR2GRAY) if plate_img.ndim == 3 else plate_img
+    g = cv2.createCLAHE(2.0, (4, 4)).apply(g)
+    _, b = cv2.threshold(g, 0, 1, cv2.THRESH_BINARY_INV | cv2.THRESH_OTSU)
+    y0 = int(np.median([s.y for s in segs]))
+    h = int(np.median([s.h for s in segs]))
+    y1 = min(PLATE_H, y0 + h)
+    core = b[y0 + h // 4:y1 - h // 4]           # karakterlerin orta bandı
+    # karakter bandının hemen üstü ve altı (plaka zemini); kırpıma giren arka planı dışarıda bırakır
+    outside = np.concatenate([b[max(0, y0 - 9):max(1, y0 - 3)], b[min(PLATE_H - 1, y1 + 3):min(PLATE_H, y1 + 9)]])
+    col_in = core.mean(0) if core.size else np.zeros(PLATE_W)
+    col_out = outside.mean(0) if outside.size else np.zeros(PLATE_W)
+    covered = np.zeros(PLATE_W, bool)
+    for s in segs:
+        covered[max(0, s.x - 3):s.x + s.w + 3] = True
+    covered[:int(PLATE_W * 0.09)] = True        # TR şeridi
+    charlike = (col_in > 0.22) & (col_out < 0.35) & ~covered
+    mw = float(np.median([s.w for s in segs]))
+    unc = float(charlike.sum() / max(mw, 1.0))
+    # Gerçek plakada son karakterden sonra boşluk ve çerçeve vardır; karakter kenara yapışıksa
+    # kırpım büyük olasılıkla bir karakteri dışarıda bırakmıştır.
+    right_margin = (PLATE_W - max(s.x + s.w for s in segs)) / max(mw, 1.0)
+    unc += 1.5 * max(0.0, 0.4 - right_margin) / 0.4
+    return unc
+
+
 def quad_iou(a, b, shape) -> float:
     m1 = np.zeros(shape[:2], np.uint8)
     m2 = np.zeros(shape[:2], np.uint8)
@@ -94,7 +153,7 @@ def _rect_ok(rect, W, H):
     if h < 8 or w < 40:
         return False
     ar = w / h
-    return 2.2 <= ar <= 7.5 and w < 0.95 * W
+    return 2.2 <= ar <= 7.5 and w < 0.7 * W
 
 
 def _contour_quads(binary, W, H, out):
@@ -114,7 +173,7 @@ def _contour_quads(binary, W, H, out):
         out.append(order_quad(box))
 
 
-def generate_candidates(img: np.ndarray, max_cands: int = 120):
+def generate_candidates(img: np.ndarray, max_cands: int = 200):
     """Görüntüde plaka olabilecek dörtgen bölgeleri döner (orijinal koordinatlarda)."""
     H0, W0 = img.shape[:2]
     scale = 800.0 / max(W0, 1) if W0 > 800 else 1.0
@@ -124,9 +183,11 @@ def generate_candidates(img: np.ndarray, max_cands: int = 120):
     gray = cv2.createCLAHE(2.0, (8, 8)).apply(gray)
     quads = []
 
-    # (a) Metin yoğunluğu: blackhat + dikey kenar + yatay kapama
+    # Yağmur / kar çizgileri gibi ince yapıları silen medyan filtreli kopya da taranır
+    grays = [gray, cv2.medianBlur(gray, 5)]
     text_boxes = []
-    for kw in (13, 21, 33):
+    # (a) Metin yoğunluğu: blackhat + dikey kenar + yatay kapama
+    for gray, kw in [(g_, k_) for g_ in grays for k_ in (13, 21, 33)]:
         rk = cv2.getStructuringElement(cv2.MORPH_RECT, (kw, 5))
         bh = cv2.morphologyEx(gray, cv2.MORPH_BLACKHAT, rk)
         gx = np.abs(cv2.Sobel(bh, cv2.CV_32F, 1, 0, ksize=3))
@@ -159,7 +220,7 @@ def generate_candidates(img: np.ndarray, max_cands: int = 120):
                     quads.append(order_quad(cv2.boxPoints(rect)))
 
     # (b) Parlak (beyaz zeminli) dikdörtgen bölgeler, birkaç eşikte
-    for t in (None, 0.75, 0.6):
+    for gray, t in [(g_, t_) for g_ in grays for t_ in (None, 0.75, 0.6)]:
         if t is None:
             _, th = cv2.threshold(gray, 0, 255, cv2.THRESH_BINARY | cv2.THRESH_OTSU)
         else:
@@ -367,11 +428,20 @@ def is_valid_plate(t: str) -> bool:
 
 
 # ---------------------------------------------------------------- uçtan uca
-def confidence_features(char_conf, margin, plate_score):
+SUPERSET_MARGIN = 0.12
+
+
+def _is_subsequence(short, long):
+    it = iter(long)
+    return all(c in it for c in short)
+
+
+def confidence_features(char_conf, margin, plate_score, unc=0.0, wide=1.0, prior=0.0, drop=0.0):
     """Plaka güven modelinin girdileri (hepsi okumanın kendisinden hesaplanır)."""
     c = np.clip(np.asarray(char_conf, float), 1e-4, 1.0)
     return [float(np.mean(np.log(c))), float(np.log(c.min())), float(min(margin, 5.0)),
-            float(np.log(max(plate_score, 1e-3)))]
+            float(np.log(max(plate_score, 1e-3))), float(min(unc, 3.0)), float(min(wide, 3.0)),
+            float(prior), float(min(drop, 3.0))]
 
 
 @dataclass
@@ -397,7 +467,8 @@ class PlateReader:
     def plate_confidence(self, feats, char_conf):
         """Plakanın bütün olarak doğru olma olasılığı, daima 0-1 arası."""
         if self.calibrator is not None:
-            return float(self.calibrator.predict_proba([feats])[0, 1])
+            k = getattr(self.calibrator, "n_features_in_", len(feats))
+            return float(self.calibrator.predict_proba([feats[:k]])[0, 1])
         # kalibrasyon yoksa: tüm karakterlerin birlikte doğru olma olasılığı
         return float(np.prod(np.clip(char_conf, 0, 1)))
 
@@ -454,14 +525,20 @@ class PlateReader:
                 dropped = [i for i in range(n) if i not in opt]
                 # atılan bileşen gerçekten karakter gibi görünüyorsa cezalandır
                 drop_pen = float(sum(P[i, :GARBAGE].max() for i in dropped))
+                ws = [sg.w for sg in ss]
                 out.append(dict(text=d[0], lp=d[1], conf=d[2], segs=ss, drop_pen=drop_pen,
-                                garbage=float(P[opt, GARBAGE].mean())))
+                                garbage=float(P[opt, GARBAGE].mean()),
+                                unc=uncovered_ink(plate_img, ss),
+                                wide=float(max(ws) / max(np.median(ws), 1.0))))
         return out
 
     @staticmethod
     def _score(h, plate_score):
         return (h["lp"] - W_DROP * h["drop_pen"] - W_GARB * h["garbage"]
-                + W_PLATE * math.log(max(plate_score, 1e-3)))
+                + W_PLATE * math.log(max(plate_score, 1e-3))
+                - W_UNC * min(h.get("unc", 0.0), 3.0)
+                - W_WIDE * max(0.0, h.get("wide", 1.0) - 1.6)
+                + W_PRIOR * h.get("prior", 0.0))
 
     def read_plate_image(self, plate_img):
         hs = self.plate_hypotheses(plate_img)
@@ -470,7 +547,10 @@ class PlateReader:
         h = max(hs, key=lambda h: self._score(h, 1.0))
         return h["text"], h["lp"], h["conf"], h["segs"]
 
-    def read(self, img: np.ndarray, top_k: int = 10, return_all: bool = False):
+    # Aday dörtgen + kırpım varyantları: (yatay, dikey) büyütme. Dar kırpımda dışarıda kalan karakteri yakalar.
+    VARIANTS = ((1.0, 1.0), (1.06, 1.06), (1.14, 1.04))
+
+    def read(self, img: np.ndarray, top_k: int = 8, return_all: bool = False):
         quads = generate_candidates(img)
         if not quads:
             return (Result(), []) if return_all else Result()
@@ -480,17 +560,29 @@ class PlateReader:
         for rank, i in enumerate(order):
             if rank >= 5 and scores[i] < 0.01:  # zayıf adaylarla vakit kaybetme
                 break
-            for pad in (0.0, 0.06):
-                warp = warp_plate(img, quads[i], pad)
+            for sx, sy in self.VARIANTS:
+                q = expand_quad(quads[i], sx, sy)
+                warp = warp_plate(img, q)
+                prior = plate_prior(warp)
                 for h in self.plate_hypotheses(warp):
-                    h.update(quad=quads[i], warp=warp, plate_score=float(scores[i]),
-                             score=self._score(h, float(scores[i])))
+                    h.update(quad=q, warp=warp, plate_score=float(scores[i]), prior=prior)
+                    h["score"] = self._score(h, float(scores[i]))
                     cands.append(h)
         cands.sort(key=lambda h: -h["score"])
         if cands:
             b = cands[0]
+            # Eksik karakter kuralı: neredeyse aynı puanlı, bu okumayı içeren daha uzun bir okuma
+            # varsa (ör. 44N9160 -> 44BN9160) uzun olan seçilir; tipik hata karakter atlamaktır.
+            for h in cands[1:]:
+                if b["score"] - h["score"] > SUPERSET_MARGIN:
+                    break
+                if (len(h["text"]) > len(b["text"]) and _is_subsequence(b["text"], h["text"])
+                        and min(h["conf"]) >= 0.5):
+                    b = h
+                    break
             second = next((h["score"] for h in cands if h["text"] != b["text"]), b["score"] - 5.0)
-            feats = confidence_features(b["conf"], b["score"] - second, b["plate_score"])
+            feats = confidence_features(b["conf"], b["score"] - second, b["plate_score"],
+                                        b["unc"], b["wide"], b["prior"], b["drop_pen"])
             best = Result(b["text"], self.plate_confidence(feats, b["conf"]), b["conf"], b["quad"], b["warp"],
                           b["segs"], b["plate_score"])
             best.features = feats

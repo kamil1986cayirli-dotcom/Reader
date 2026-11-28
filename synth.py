@@ -184,7 +184,10 @@ def make_scene(text: str, rng: random.Random, W=640, H=480, strength=1.0, fonts=
     return scene, np.float32(pts)
 
 
-def generate(n=1000, out_dir: Path = SYNTH_DIR, seed=42, test_ratio=0.2):
+DATA_VERSION = "2"  # 2: klasik sahnelere gerçekçi araç önü sahneleri eklendi
+
+
+def generate(n=1000, out_dir: Path = SYNTH_DIR, seed=42, test_ratio=0.2, n_real=600, progress=None):
     out_dir = Path(out_dir)
     (out_dir / "images").mkdir(parents=True, exist_ok=True)
     rng = random.Random(seed)
@@ -197,6 +200,22 @@ def generate(n=1000, out_dir: Path = SYNTH_DIR, seed=42, test_ratio=0.2):
         cv2.imwrite(str(out_dir / "images" / name), scene)
         split = "test" if i >= n * (1 - test_ratio) else "train"
         rows.append([name, text, split] + [f"{v:.1f}" for v in pts.flatten()])
+        if progress and i % 100 == 0:
+            progress((i + 1) / (n + n_real))
+    # Gerçekçi araç önü sahneleri (plakalık, kabartma, kamera açısı, gece/yağmur/kir)
+    from .realistic import random_scene
+    rr = random.Random(seed + 1)
+    for i in range(n_real):
+        img, text, q, _ = random_scene(rr)
+        img = cv2.resize(img, (960, 540), interpolation=cv2.INTER_AREA)
+        q = q * 0.75
+        name = f"real_{i:05d}.jpg"
+        cv2.imwrite(str(out_dir / "images" / name), img, [cv2.IMWRITE_JPEG_QUALITY, 88])
+        split = "test" if i >= n_real * (1 - test_ratio) else "train"
+        rows.append([name, text, split] + [f"{v:.1f}" for v in q.flatten()])
+        if progress and i % 50 == 0:
+            progress((n + i + 1) / (n + n_real))
+    (out_dir / "VERSION").write_text(DATA_VERSION)
     with open(out_dir / "labels.csv", "w", newline="") as f:
         w = csv.writer(f)
         w.writerow(["file", "plate", "split"] + [f"p{i}{a}" for i in range(4) for a in "xy"])
