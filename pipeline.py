@@ -585,7 +585,7 @@ class PlateReader:
                 # atılan bileşen gerçekten karakter gibi görünüyorsa cezalandır
                 drop_pen = float(sum(P[i, :GARBAGE].max() for i in dropped))
                 ws = [sg.w for sg in ss]
-                out.append(dict(text=d[0], lp=d[1], conf=d[2], segs=ss, drop_pen=drop_pen,
+                out.append(dict(text=d[0], lp=d[1], conf=d[2], segs=ss, drop_pen=drop_pen, P=P[opt],
                                 garbage=float(P[opt, GARBAGE].mean()),
                                 unc=uncovered_ink(plate_img, ss),
                                 wide=float(max(ws) / max(np.median(ws), 1.0))))
@@ -609,14 +609,34 @@ class PlateReader:
     # Aday dörtgen + kırpım varyantları: (yatay, dikey) büyütme. Dar kırpımda dışarıda kalan karakteri yakalar.
     VARIANTS = ((1.0, 1.0), (1.06, 1.06), (1.14, 1.04))
 
-    def locate(self, img):
-        """Plaka aday dörtgenleri. Dedektör varsa önce onun bulduğu bölgeler ve bu bölgelerle örtüşen
+    def locate(self, img, pts_bbox=None):
+        """PTS kutusu verilirse arama yalnızca o bölgede yapılır (kutudan türetilen dörtgenler + bölgeyle
+        örtüşen dedektör/klasik adaylar).
+        Plaka aday dörtgenleri. Dedektör varsa önce onun bulduğu bölgeler ve bu bölgelerle örtüşen
         klasik adaylar kullanılır; dedektör bir şey bulamazsa tüm görüntüde klasik aday üretimine dönülür."""
         classic = generate_candidates(img)
+        if pts_bbox is not None:
+            from .realdata import bbox_quads
+            x, y, w, h = pts_bbox
+            zone = (x - 0.5 * w, y - 1.5 * h, 2.0 * w, 4.0 * h)
+            from plaka import detector as _D
+            near = []
+            pool = list(classic)
+            if self.detector is not None:
+                pool += _D.candidate_quads(img, self.detector, top=4)
+            for q in pool:
+                x0, y0 = q.min(0)
+                x1, y1 = q.max(0)
+                if _D.rect_iou((x0, y0, x1 - x0, y1 - y0), zone) >= 0.1:
+                    near.append(q)
+            base = self.locate(img) if self.detector is not None else classic
+            # PTS kutusu ek aday olarak verilir; dedektör o kamerayı tanımasa da plaka bölgesi aranır
+            return base + bbox_quads(pts_bbox) + near
         if self.detector is None:
             return classic
         from plaka import detector as _D
-        hits = _D.detect(img, self.detector, top=4)
+        # kameranın tarih/saat yazısı (OSD) genelde en üst şeritte: oradaki tespitler plaka sayılmaz
+        hits = [h for h in _D.detect(img, self.detector, top=6) if h[0][1] + h[0][3] > 0.09 * img.shape[0]][:4]
         if not hits:
             return classic
         quads = _D.candidate_quads(img, self.detector, hits=hits)
@@ -629,9 +649,27 @@ class PlateReader:
                 quads.append(q)
         return quads
 
-    def read(self, img: np.ndarray, top_k: int = 8, return_all: bool = False):
+    def _square_cands(self, img, pts_bbox=None):
+        from .square import square_candidates, warp_square, square_hypotheses
+        if pts_bbox is not None:
+            x, y, w, h = pts_bbox
+            qs = [np.float32([[x - w * a, y - h * b], [x + w * (1 + a), y - h * b],
+                              [x + w * (1 + a), y + h * (1 + b)], [x - w * a, y + h * (1 + b)]])
+                  for a in (0.05, 0.12) for b in (0.08, 0.18)]
+        else:
+            qs = square_candidates(img)
+        out = []
+        for q in qs:
+            sq = warp_square(img, q)
+            for h in square_hypotheses(self, sq):
+                h.update(quad=q, warp=sq, plate_score=0.3, prior=0.0)
+                h["score"] = self._score(h, 0.3)
+                out.append(h)
+        return sorted(out, key=lambda h: -h["score"])
+
+    def read(self, img: np.ndarray, top_k: int = 8, return_all: bool = False, pts_bbox=None):
         img = mask_overlays(img)
-        quads = self.locate(img)
+        quads = self.locate(img, pts_bbox)
         if not quads:
             return (Result(), []) if return_all else Result()
         scores = self.plate_scores(img, quads)
@@ -649,6 +687,11 @@ class PlateReader:
                     h["score"] = self._score(h, float(scores[i]))
                     cands.append(h)
         cands.sort(key=lambda h: -h["score"])
+        if SQUARE_ENABLED and (not cands or cands[0]["score"] < SQUARE_TRIGGER or
+                               (pts_bbox is not None and pts_bbox[2] < 2.6 * pts_bbox[3])):
+            sq = self._square_cands(img, pts_bbox)
+            if sq and (not cands or sq[0]["score"] > cands[0]["score"] + SQUARE_MARGIN):
+                cands = sorted(sq + cands, key=lambda h: -h["score"])
         if cands:
             b = cands[0]
             # Eksik karakter kuralı: neredeyse aynı puanlı, bu okumayı içeren daha uzun bir okuma
@@ -671,12 +714,52 @@ class PlateReader:
             best = Result("", 0.0, [], q, warp_plate(img, q), [], float(scores[order[0]]))
         if not return_all:
             return best
+        if return_all == "raw":
+            return best, cands
         alts, seen = [], set()
         for h in cands:
             if h["text"] not in seen:
                 seen.add(h["text"])
                 alts.append((h["text"], h["score"]))
         return best, alts
+
+
+SQUARE_ENABLED = True   # kare (iki satırlı) plaka okuma yolu
+SQUARE_TRIGGER = -2.5   # tek satır okuması bu puanın altındaysa kare plaka da denenir
+SQUARE_MARGIN = 0.5     # kare okuma ancak tek satırdan bu kadar iyiyse seçilir
+FUSE_MARGIN = 0.5  # PTS okuması, modelin en iyi okumasına bu kadar puan yakınsa PTS seçilir
+
+
+def forced_lp(P, text):
+    """Verilen metnin (ör. PTS okuması) bu karakter olasılıklarıyla ortalama log-olasılığı."""
+    if P.shape[0] != len(text) or any(c not in CLS2IDX for c in text):
+        return None
+    return float(np.mean([math.log(max(P[i, CLS2IDX[c]], 1e-6)) for i, c in enumerate(text)]))
+
+
+def fuse_decision(best, cands, pts_text, margin=None):
+    """Model sonucu (read(..., return_all="raw")) ile PTS okumasını birleştirir.
+    Dönüş: (plaka, kaynak, güven) — kaynak: 'ortak' | 'pts' | 'model'."""
+    margin = FUSE_MARGIN if margin is None else margin
+    pts_text = (pts_text or "").replace(" ", "").upper()
+    if not pts_text or not is_valid_plate(pts_text):
+        return best.plate, "model", best.confidence
+    if best.plate == pts_text:
+        return best.plate, "ortak", max(best.confidence, 0.99)
+    if not cands or not best.plate:  # model okuyamadı: PTS okuması kullanılır
+        return pts_text, "pts", 0.5
+    if best.plate.startswith(pts_text):  # PTS'nin tipik hatası son karakteri düşürmek
+        return best.plate, "model", best.confidence
+    top = cands[0]["score"]
+    fs = [h["score"] - h["lp"] + lp for h in cands if (lp := forced_lp(h["P"], pts_text)) is not None]
+    if fs and top - max(fs) <= margin:
+        return pts_text, "pts", best.confidence
+    return best.plate, "model", best.confidence
+
+
+def fuse_with_pts(reader, img, pts_text, margin=None, pts_bbox=None):
+    best, cands = reader.read(img, return_all="raw", pts_bbox=pts_bbox)
+    return fuse_decision(best, cands, pts_text, margin)
 
 
 def draw_result(img: np.ndarray, res: Result) -> np.ndarray:

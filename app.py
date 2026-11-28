@@ -45,7 +45,7 @@ def _restore_layout():
     if not (root / "config.py").exists():
         return
     (root / "plaka").mkdir(exist_ok=True)
-    for f in ("__init__.py", "config.py", "pipeline.py", "synth.py", "train.py", "realistic.py", "realdata.py", "batch.py", "train_real.py", "detector.py", "loc_eval.py"):
+    for f in ("__init__.py", "config.py", "pipeline.py", "synth.py", "train.py", "realistic.py", "realdata.py", "batch.py", "train_real.py", "detector.py", "loc_eval.py", "square.py"):
         if (root / f).exists():
             shutil.copy(root / f, root / "plaka" / f)
     (root / "plaka" / "__init__.py").touch()
@@ -59,7 +59,8 @@ def _restore_layout():
 _restore_layout()
 
 from plaka.config import AUTO_RETRAIN_EVERY, FEEDBACK_DIR, MODELS_DIR, SYNTH_DIR  # noqa: E402
-from plaka.pipeline import draw_result, draw_segments, format_plate, is_valid_plate  # noqa: E402
+from plaka.pipeline import draw_result, draw_segments, format_plate, is_valid_plate, fuse_decision  # noqa: E402
+from plaka.realdata import parse_name  # noqa: E402
 from plaka.train import (append_feedback, current_version, list_versions,  # noqa: E402
                          load_feedback, load_reader, load_synthetic, train)
 
@@ -275,7 +276,18 @@ with tab_read:
         if img is None:
             st.error(f"{name}: görüntü okunamadı")
             continue
-        res, alts = reader.read(img, return_all=True)
+        meta = parse_name(name)  # PTS dosya adı: okunan plaka + plaka kutusu
+        res, cands = reader.read(img, return_all="raw", pts_bbox=meta["bbox"])
+        alts, seen = [], set()
+        for h in cands:
+            if h["text"] not in seen:
+                seen.add(h["text"])
+                alts.append((h["text"], h["score"]))
+        final, src, conf = fuse_decision(res, cands, meta["plate"])
+        res.model_plate, res.pts_plate, res.source = res.plate, meta["plate"] or "", src
+        if src == "pts" and final != res.plate:
+            res.plate, res.confidence = final, conf
+            alts = [(final, 0.0)] + [a for a in alts if a[0] != final]
         results.append((name, data, img, res, alts))
 
     if len(results) > 1:
@@ -300,6 +312,12 @@ with tab_read:
             with right:
                 st.markdown('<div class="sec-title">Okunan plaka</div>' + plate_html(res.plate), unsafe_allow_html=True)
                 st.markdown(confidence_html(s), unsafe_allow_html=True)
+                if getattr(res, "pts_plate", ""):
+                    kaynak = {"ortak": "Model ve PTS aynı okudu", "pts": "PTS okuması seçildi (görüntüyle uyumlu)",
+                              "model": "Model okuması seçildi"}[res.source]
+                    st.markdown(f'<div class="muted">PTS: {html.escape(format_plate(res.pts_plate))} · '
+                                f'Model: {html.escape(format_plate(res.model_plate) or "-")} · {kaynak}</div>',
+                                unsafe_allow_html=True)
                 if res.char_conf:
                     st.markdown('<div class="sec-title">Karakter bazında güven</div>'
                                 + chips_html(res.plate, res.char_conf), unsafe_allow_html=True)

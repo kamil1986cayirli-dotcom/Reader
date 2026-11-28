@@ -1,69 +1,61 @@
 {
-  "version": "v006",
-  "trained_at": "2026-11-28T21:07:30",
-  "parent": "v005",
+  "version": "v008",
+  "trained_at": "2026-11-28T22:58:18",
+  "parent": "v007",
   "data": "gercek",
-  "n_char_samples": 17299,
-  "n_plate_samples": 4223,
-  "n_real_images": 384,
+  "n_char_samples": 22996,
+  "n_plate_samples": 10911,
+  "n_real_images": 992,
   "n_synth_support": 0,
   "n_feedback_total": 0,
   "n_feedback_used": 0,
   "synthetic_test": {
-    "plate_acc": 0.9141,
+    "plate_acc": 0.0,
     "char_acc": 0.0,
-    "n": 128
+    "n": 0
   },
   "promoted": true,
-  "train_seconds": 186.4,
+  "train_seconds": 398.1,
+  "calibrator_from": "v007 (233 bağımsız test görüntüsü)",
+  "real_test": {
+    "esik": 70,
+    "referansli": 233,
+    "okuma_orani": 0.9614,
+    "okunanlarda_dogruluk": 0.9821,
+    "uctan_uca_dogruluk": 0.9442,
+    "ham_dogruluk_esiksiz": 0.9485,
+    "pts_okuyamadigi": 6,
+    "pts_okuyamadigindan_okunan": 0
+  },
+  "note": "v007 ayarları ile tüm 1031 etiketli görüntüde eğitildi",
   "calibration": {
-    "n": 127,
-    "brier": 0.051648872328488825,
+    "n": 230,
+    "brier": 0.018452579382426056,
     "bins": [
       {
         "aralik": "0-50",
-        "n": 1,
-        "ort_guven": 0.046262156712526745,
+        "n": 5,
+        "ort_guven": 0.11419396323131328,
         "gercek_dogruluk": 0.0
       },
       {
         "aralik": "50-70",
-        "n": 2,
-        "ort_guven": 0.6207004161802526,
-        "gercek_dogruluk": 0.5
+        "n": 1,
+        "ort_guven": 0.6056112345663126,
+        "gercek_dogruluk": 1.0
       },
       {
         "aralik": "70-90",
-        "n": 30,
-        "ort_guven": 0.8752285229118711,
-        "gercek_dogruluk": 0.8333333333333334
+        "n": 1,
+        "ort_guven": 0.7798469276987243,
+        "gercek_dogruluk": 1.0
       },
       {
         "aralik": "90-100",
-        "n": 94,
-        "ort_guven": 0.9622682459080201,
-        "gercek_dogruluk": 0.9787234042553191
+        "n": 223,
+        "ort_guven": 0.9822557223471644,
+        "gercek_dogruluk": 0.9820627802690582
       }
     ]
-  },
-  "real_test": {
-    "esik": 70,
-    "referansli": 128,
-    "okuma_orani": 0.9688,
-    "okunanlarda_dogruluk": 0.9435,
-    "uctan_uca_dogruluk": 0.9141,
-    "ham_dogruluk_esiksiz": 0.9219,
-    "pts_okuyamadigi": 6,
-    "pts_okuyamadigindan_okunan": 1
-  },
-  "previous_real_test": {
-    "esik": 70,
-    "referansli": 39,
-    "okuma_orani": 0.8462,
-    "okunanlarda_dogruluk": 0.9091,
-    "uctan_uca_dogruluk": 0.7692,
-    "ham_dogruluk_esiksiz": 0.7692,
-    "pts_okuyamadigi": 0,
-    "pts_okuyamadigindan_okunan": 0
   }
 }
