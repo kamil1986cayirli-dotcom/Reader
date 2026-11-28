@@ -16,13 +16,36 @@ import pandas as pd
 import streamlit as st
 
 
+def _install_base_model(root):
+    """GitHub'a yeni bir model.joblib yüklendiyse onu yeni bir sürüm olarak kurar ve devreye alır."""
+    import hashlib as _h
+    models = root / "models"
+    models.mkdir(exist_ok=True)
+    digest = _h.md5((root / "model.joblib").read_bytes()).hexdigest()
+    marker = models / ".base_model_hash"
+    if marker.exists() and marker.read_text().strip() == digest:
+        return
+    nums = [int(d.name[1:]) for d in models.glob("v*") if d.name[1:].isdigit()]
+    ver = f"v{(max(nums) + 1 if nums else 1):03d}"
+    (models / ver).mkdir()
+    shutil.copy(root / "model.joblib", models / ver / "model.joblib")
+    meta = json.loads((root / "meta.json").read_text()) if (root / "meta.json").exists() else {}
+    meta.update({"version": ver, "promoted": True, "note": "GitHub'dan yüklenen temel model"})
+    meta.setdefault("n_feedback_used", 0)
+    meta.setdefault("n_feedback_total", 0)
+    meta.setdefault("trained_at", datetime.now().isoformat(timespec="seconds"))
+    (models / ver / "meta.json").write_text(json.dumps(meta, indent=2, ensure_ascii=False))
+    (models / "current.txt").write_text(ver)
+    marker.write_text(digest)
+
+
 def _restore_layout():
     """Dosyalar GitHub'a klasörsüz (hepsi kökte) yüklendiyse klasör yapısını yeniden kurar."""
     root = Path(__file__).resolve().parent
     if not (root / "config.py").exists():
         return
     (root / "plaka").mkdir(exist_ok=True)
-    for f in ("__init__.py", "config.py", "pipeline.py", "synth.py", "train.py"):
+    for f in ("__init__.py", "config.py", "pipeline.py", "synth.py", "train.py", "realistic.py"):
         if (root / f).exists():
             shutil.copy(root / f, root / "plaka" / f)
     (root / "plaka" / "__init__.py").touch()
@@ -31,15 +54,7 @@ def _restore_layout():
         field = f.name.startswith(("Carlito", "GilliusADF"))
         shutil.copy(f, root / "fonts" / ("field" if field else "") / f.name)
     if (root / "model.joblib").exists():
-        v1 = root / "models" / "v001"
-        v1.mkdir(parents=True, exist_ok=True)
-        if not (v1 / "model.joblib").exists() or (root / "model.joblib").stat().st_mtime > (v1 / "model.joblib").stat().st_mtime:
-            shutil.copy(root / "model.joblib", v1 / "model.joblib")
-            if (root / "meta.json").exists():
-                shutil.copy(root / "meta.json", v1 / "meta.json")
-        if not (root / "models" / "current.txt").exists():
-            (root / "models" / "current.txt").write_text("v001")
-
+        _install_base_model(root)
 
 _restore_layout()
 
@@ -177,10 +192,13 @@ def run_training():
 
 
 # ------------------------------------------------------------------ ilk kurulum
-if not (SYNTH_DIR / "labels.csv").exists():
-    from plaka.synth import generate
-    with st.spinner("İlk açılış: sentetik test verisi hazırlanıyor (yaklaşık 1 dk)..."):
-        generate(1000, seed=42)
+from plaka.synth import DATA_VERSION, generate  # noqa: E402
+
+_ver = SYNTH_DIR / "VERSION"
+if not (SYNTH_DIR / "labels.csv").exists() or not _ver.exists() or _ver.read_text().strip() != DATA_VERSION:
+    bar = st.progress(0.0, text="Eğitim verisi hazırlanıyor (ilk açılışta bir kez, yaklaşık 3 dk)...")
+    generate(1000, seed=42, progress=lambda f: bar.progress(min(1.0, f), text="Eğitim verisi hazırlanıyor..."))
+    bar.empty()
 if current_version() is None:
     st.info("Henüz eğitilmiş model yok. İlk eğitim birkaç dakika sürer.")
     if st.button("İlk modeli eğit", type="primary"):
