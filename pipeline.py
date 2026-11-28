@@ -1,0 +1,507 @@
+"""Plaka okuma hattı (ALPR):
+
+1. Aday üretimi   : morfolojik metin yoğunluğu + parlak dikdörtgen bölgeler (OpenCV)
+2. Plaka skoru    : HOG + SVM plaka/plaka-değil sınıflandırıcı
+3. Düzeltme       : perspektif dönüşümüyle plakayı 416x88 boyutuna oturtma
+4. Segmentasyon   : birden fazla eşikleme hipotezi + bağlı bileşen analizi
+5. Karakter tanıma: HOG + piksel özellikleri, SVM (olasılık çıktılı)
+6. Format çözümü  : Türk plaka grameri (il kodu 01-81 + 1-3 harf + 2-5 rakam)
+                    ile en olası geçerli plakayı seçme (0/O, 1/I, 8/B, 5/S karışıklığı düzelir)
+"""
+from dataclasses import dataclass, field
+import math
+
+import cv2
+import numpy as np
+
+from .config import (CHAR_H, CHAR_W, CLASSES, CLS2IDX, DIGITS, LETTERS,
+                     PLATE_FORMATS, PLATE_H, PLATE_W)
+
+# Hipotez seçimi ağırlıkları
+W_DROP, W_GARB, W_PLATE = 2.0, 8.0, 0.3
+
+GARBAGE = len(CLASSES)  # "karakter değil" sınıfı (yanlış kesitleri cezalandırır)
+DIGIT_IDX = np.array([CLS2IDX[c] for c in DIGITS])
+LETTER_IDX = np.array([CLS2IDX[c] for c in LETTERS])
+
+# ---------------------------------------------------------------- özellikler
+_char_hog = cv2.HOGDescriptor((CHAR_W, CHAR_H), (10, 12), (5, 6), (5, 6), 9)
+_plate_hog = cv2.HOGDescriptor((96, 24), (16, 8), (8, 4), (8, 4), 9)
+
+
+def char_features(crop_gray: np.ndarray) -> np.ndarray:
+    """Karakter kesiti -> sabit boyut özellik vektörü."""
+    c = _fit_char(crop_gray)
+    h = _char_hog.compute(c).ravel()
+    px = cv2.resize(c, (10, 18), interpolation=cv2.INTER_AREA).ravel().astype(np.float32) / 255.0
+    return np.concatenate([h, px])
+
+
+def _fit_char(g: np.ndarray) -> np.ndarray:
+    """En-boy oranını koruyarak CHAR_W x CHAR_H tuvale yerleştir, kontrastı normalize et."""
+    h, w = g.shape[:2]
+    if h == 0 or w == 0:
+        return np.full((CHAR_H, CHAR_W), 255, np.uint8)
+    s = min(CHAR_W / w, CHAR_H / h)
+    nw, nh = max(1, int(round(w * s))), max(1, int(round(h * s)))
+    r = cv2.resize(g, (nw, nh), interpolation=cv2.INTER_AREA)
+    r = cv2.normalize(r, None, 0, 255, cv2.NORM_MINMAX)
+    canvas = np.full((CHAR_H, CHAR_W), 255, np.uint8)
+    x0, y0 = (CHAR_W - nw) // 2, (CHAR_H - nh) // 2
+    canvas[y0:y0 + nh, x0:x0 + nw] = r
+    return canvas
+
+
+def plate_features(warp_bgr: np.ndarray) -> np.ndarray:
+    g = cv2.cvtColor(warp_bgr, cv2.COLOR_BGR2GRAY) if warp_bgr.ndim == 3 else warp_bgr
+    g = cv2.equalizeHist(cv2.resize(g, (96, 24), interpolation=cv2.INTER_AREA))
+    return _plate_hog.compute(g).ravel()
+
+
+# ---------------------------------------------------------------- geometri
+def order_quad(pts: np.ndarray) -> np.ndarray:
+    pts = np.asarray(pts, np.float32).reshape(4, 2)
+    s = pts.sum(1)
+    d = np.diff(pts, axis=1).ravel()
+    return np.float32([pts[np.argmin(s)], pts[np.argmin(d)], pts[np.argmax(s)], pts[np.argmax(d)]])
+
+
+def warp_plate(img: np.ndarray, quad: np.ndarray, pad: float = 0.0) -> np.ndarray:
+    q = order_quad(quad)
+    if pad:
+        c = q.mean(0)
+        q = c + (q - c) * (1 + pad)
+    dst = np.float32([[0, 0], [PLATE_W, 0], [PLATE_W, PLATE_H], [0, PLATE_H]])
+    M = cv2.getPerspectiveTransform(q.astype(np.float32), dst)
+    return cv2.warpPerspective(img, M, (PLATE_W, PLATE_H), flags=cv2.INTER_LINEAR, borderMode=cv2.BORDER_REPLICATE)
+
+
+def quad_iou(a, b, shape) -> float:
+    m1 = np.zeros(shape[:2], np.uint8)
+    m2 = np.zeros(shape[:2], np.uint8)
+    cv2.fillPoly(m1, [order_quad(a).astype(np.int32)], 1)
+    cv2.fillPoly(m2, [order_quad(b).astype(np.int32)], 1)
+    inter = np.logical_and(m1, m2).sum()
+    uni = np.logical_or(m1, m2).sum()
+    return float(inter) / max(uni, 1)
+
+
+# ---------------------------------------------------------------- aday üretimi
+def _rect_ok(rect, W, H):
+    (cx, cy), (w, h), ang = rect
+    if w < h:
+        w, h = h, w
+    if h < 8 or w < 40:
+        return False
+    ar = w / h
+    return 2.2 <= ar <= 7.5 and w < 0.95 * W
+
+
+def _contour_quads(binary, W, H, out):
+    cnts, _ = cv2.findContours(binary, cv2.RETR_LIST, cv2.CHAIN_APPROX_SIMPLE)
+    for c in cnts:
+        if cv2.contourArea(c) < 300:
+            continue
+        rect = cv2.minAreaRect(c)
+        if not _rect_ok(rect, W, H):
+            continue
+        box = cv2.boxPoints(rect)
+        # dörtgene yaklaştırma (perspektif varsa daha iyi köşe verir)
+        peri = cv2.arcLength(c, True)
+        approx = cv2.approxPolyDP(c, 0.03 * peri, True)
+        if len(approx) == 4 and cv2.isContourConvex(approx):
+            out.append(order_quad(approx.reshape(4, 2)))
+        out.append(order_quad(box))
+
+
+def generate_candidates(img: np.ndarray, max_cands: int = 120):
+    """Görüntüde plaka olabilecek dörtgen bölgeleri döner (orijinal koordinatlarda)."""
+    H0, W0 = img.shape[:2]
+    scale = 800.0 / max(W0, 1) if W0 > 800 else 1.0
+    small = cv2.resize(img, (int(W0 * scale), int(H0 * scale))) if scale != 1.0 else img
+    H, W = small.shape[:2]
+    gray = cv2.cvtColor(small, cv2.COLOR_BGR2GRAY)
+    gray = cv2.createCLAHE(2.0, (8, 8)).apply(gray)
+    quads = []
+
+    # (a) Metin yoğunluğu: blackhat + dikey kenar + yatay kapama
+    text_boxes = []
+    for kw in (13, 21, 33):
+        rk = cv2.getStructuringElement(cv2.MORPH_RECT, (kw, 5))
+        bh = cv2.morphologyEx(gray, cv2.MORPH_BLACKHAT, rk)
+        gx = np.abs(cv2.Sobel(bh, cv2.CV_32F, 1, 0, ksize=3))
+        gx = cv2.normalize(gx, None, 0, 255, cv2.NORM_MINMAX).astype(np.uint8)
+        gx = cv2.GaussianBlur(gx, (5, 5), 0)
+        gx = cv2.morphologyEx(gx, cv2.MORPH_CLOSE, rk)
+        _, th = cv2.threshold(gx, 0, 255, cv2.THRESH_BINARY | cv2.THRESH_OTSU)
+        th = cv2.erode(th, None, iterations=1)
+        th = cv2.dilate(th, None, iterations=2)
+        _contour_quads(th, W, H, quads)
+        cnts, _ = cv2.findContours(th, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_SIMPLE)
+        for c in cnts:
+            x, y, w, h = cv2.boundingRect(c)
+            if 8 <= h <= H * 0.3 and w >= 10 and cv2.contourArea(c) > 80:
+                text_boxes.append((x, y, w, h, c))
+    # Aynı satırdaki parçalı metin bloklarını birleştir ("34 AB" + "1234" gibi)
+    text_boxes.sort(key=lambda b: b[0])
+    for i, (x1, y1, w1, h1, c1) in enumerate(text_boxes):
+        pts = [c1.reshape(-1, 2)]
+        xe, hh = x1 + w1, h1
+        for (x2, y2, w2, h2, c2) in text_boxes[i + 1:]:
+            if x2 - xe > 1.6 * hh:
+                break
+            cy1, cy2 = y1 + h1 / 2, y2 + h2 / 2
+            if abs(cy1 - cy2) < 0.6 * max(h1, h2) and 0.5 < h2 / h1 < 2 and x2 >= xe - 0.3 * w2:
+                pts.append(c2.reshape(-1, 2))
+                xe = max(xe, x2 + w2)
+                rect = cv2.minAreaRect(np.concatenate(pts).astype(np.float32))
+                if _rect_ok(rect, W, H):
+                    quads.append(order_quad(cv2.boxPoints(rect)))
+
+    # (b) Parlak (beyaz zeminli) dikdörtgen bölgeler, birkaç eşikte
+    for t in (None, 0.75, 0.6):
+        if t is None:
+            _, th = cv2.threshold(gray, 0, 255, cv2.THRESH_BINARY | cv2.THRESH_OTSU)
+        else:
+            _, th = cv2.threshold(gray, int(np.quantile(gray, t)), 255, cv2.THRESH_BINARY)
+        th = cv2.morphologyEx(th, cv2.MORPH_CLOSE, cv2.getStructuringElement(cv2.MORPH_RECT, (9, 3)))
+        _contour_quads(th, W, H, quads)
+
+    # (c) Görüntünün kendisi zaten plaka kırpımı olabilir (PTS çıktıları)
+    if 2.0 <= W / H <= 7.5:
+        quads.append(np.float32([[0, 0], [W - 1, 0], [W - 1, H - 1], [0, H - 1]]))
+        m = 0.04
+        quads.append(np.float32([[W * m, H * m], [W * (1 - m), H * m], [W * (1 - m), H * (1 - m)], [W * m, H * (1 - m)]]))
+
+    # Metin bölgesi adayları plakanın sadece iç kısmını kapsar; çerçeveyi ve
+    # TR şeridini içerecek şekilde genişletilmiş versiyonlarını da ekle.
+    expanded = []
+    for q in quads:
+        q = order_quad(q)
+        ux = (q[1] - q[0] + q[2] - q[3]) / 2  # yatay eksen vektörü
+        uy = (q[3] - q[0] + q[2] - q[1]) / 2  # dikey eksen vektörü
+        c = q.mean(0)
+        for sx, sy, shift in ((1.18, 1.45, -0.07), (1.08, 1.3, -0.03)):
+            cc = c + ux * shift
+            expanded.append(np.float32([cc - ux * sx / 2 - uy * sy / 2, cc + ux * sx / 2 - uy * sy / 2,
+                                        cc + ux * sx / 2 + uy * sy / 2, cc - ux * sx / 2 + uy * sy / 2]))
+    quads += expanded
+
+    # yinelenenleri ele, büyükten küçüğe sırala
+    uniq = []
+    for q in sorted(quads, key=lambda q: -cv2.contourArea(q.astype(np.float32))):
+        c = q.mean(0)
+        if any(np.abs(c - u.mean(0)).max() < 6 and abs(cv2.contourArea(q) - cv2.contourArea(u)) < 0.15 * cv2.contourArea(u)
+               for u in uniq):
+            continue
+        uniq.append(q)
+        if len(uniq) >= max_cands:
+            break
+    return [q / scale for q in uniq]
+
+
+# ---------------------------------------------------------------- segmentasyon
+@dataclass
+class Segment:
+    x: int
+    y: int
+    w: int
+    h: int
+    crop: np.ndarray
+
+
+def _binarizations(gray: np.ndarray):
+    g = cv2.createCLAHE(2.0, (4, 4)).apply(gray)
+    out = []
+    _, otsu = cv2.threshold(g, 0, 255, cv2.THRESH_BINARY_INV | cv2.THRESH_OTSU)
+    out.append(otsu)
+    for bs, C in ((31, 10), (51, 15)):
+        out.append(cv2.adaptiveThreshold(g, 255, cv2.ADAPTIVE_THRESH_GAUSSIAN_C, cv2.THRESH_BINARY_INV, bs, C))
+    # iç bölgeye göre otsu (çerçeve ve TR şeridini dışarıda bırakarak eşik hesapla)
+    inner = g[int(PLATE_H * 0.15):int(PLATE_H * 0.85), int(PLATE_W * 0.12):int(PLATE_W * 0.97)]
+    t, _ = cv2.threshold(inner, 0, 255, cv2.THRESH_BINARY | cv2.THRESH_OTSU)
+    out.append(((g < t) * 255).astype(np.uint8))
+    return g, out
+
+
+def _split_wide(b, x, y, w, h, exp_w):
+    """Birbirine yapışmış karakterleri dikey izdüşüm minimumlarından ayırır."""
+    k = int(round(w / exp_w))
+    if k <= 1:
+        return [[x, y, w, h]]
+    prof = (b[y:y + h, x:x + w] > 0).sum(0).astype(np.float32)
+    prof = np.convolve(prof, np.ones(3) / 3, mode="same")
+    cuts = [0]
+    for j in range(1, k):
+        c = int(round(j * w / k))
+        r = max(2, int(w / k * 0.3))
+        lo, hi = max(cuts[-1] + 2, c - r), min(w - 2, c + r)
+        cuts.append(lo + int(np.argmin(prof[lo:hi])) if hi > lo else c)
+    cuts.append(w)
+    out = []
+    for a, bb in zip(cuts[:-1], cuts[1:]):
+        if bb - a < 3:
+            continue
+        col = b[y:y + h, x + a:x + bb]
+        rows = np.where(col.sum(1) > 0)[0]
+        yy0, yy1 = (rows[0], rows[-1] + 1) if len(rows) else (0, h)
+        out.append([x + a, y + yy0, bb - a, yy1 - yy0])
+    return out
+
+
+def segment_chars(plate_bgr: np.ndarray):
+    """Düzeltilmiş plakadan karakter kesiti hipotezleri listesi döner."""
+    gray = cv2.cvtColor(plate_bgr, cv2.COLOR_BGR2GRAY) if plate_bgr.ndim == 3 else plate_bgr
+    g, bins = _binarizations(gray)
+    hyps = []
+    seen = set()
+    for b in bins:
+        b = cv2.morphologyEx(b, cv2.MORPH_OPEN, np.ones((2, 2), np.uint8))
+        n, lab, stats, _ = cv2.connectedComponentsWithStats(b, 8)
+        comps = []
+        for i in range(1, n):
+            x, y, w, h, a = stats[i]
+            if not (0.38 * PLATE_H <= h <= 0.95 * PLATE_H):
+                continue
+            if w > 0.6 * PLATE_W or w < 3 or a < 40:
+                continue
+            if x < 0.06 * PLATE_W or x + w > 0.995 * PLATE_W:  # TR şeridi / kenar
+                continue
+            fill = a / float(w * h)
+            if fill < 0.12 or fill > 0.92:
+                continue
+            comps.append([x, y, w, h])
+        if not comps:
+            continue
+        # medyan yüksekliğe uymayanları at
+        mh = np.median([s[3] for s in comps])
+        comps = [s for s in comps if 0.7 * mh <= s[3] <= 1.3 * mh]
+        if not comps:
+            continue
+        # tek karakter genişliği tahmini (dar 1/I'ları ve yapışıkları hariç tutarak)
+        ratios = [s[2] / s[3] for s in comps if 0.3 < s[2] / s[3] < 0.85]
+        base_ratio = float(np.median(ratios)) if ratios else 0.55
+        for scale in (1.0, 0.85, 1.18):
+            exp_w = max(4.0, base_ratio * mh * scale)
+            split = []
+            for x, y, w, h in comps:
+                if w > 1.45 * exp_w:
+                    split += _split_wide(b, x, y, w, h, exp_w)
+                else:
+                    split.append([x, y, w, h])
+            split.sort(key=lambda s: s[0])
+            key = tuple(tuple(int(v) for v in s) for s in split)
+            if key in seen:
+                continue
+            seen.add(key)
+            crops = []
+            for x, y, w, h in split:
+                p = 2
+                c = g[max(0, y - p):y + h + p, max(0, x - p):x + w + p]
+                crops.append(Segment(int(x), int(y), int(w), int(h), c))
+            hyps.append(crops)
+    return hyps
+
+
+# ---------------------------------------------------------------- format çözücü
+def _valid_patterns(n):
+    """n karakter için olası (harf, rakam) grupları."""
+    return [(l, d) for (l, d) in PLATE_FORMATS if 2 + l + d == n]
+
+
+def decode(probs: np.ndarray, gaps: np.ndarray = None):
+    """probs: (n, C) olasılıklar. Türk plaka gramerine uyan en olası diziyi döner.
+
+    Dönüş: (metin, ortalama_log_olasılık, karakter_güvenleri) veya None.
+    """
+    n = probs.shape[0]
+    lp = np.log(np.clip(probs, 1e-6, 1))
+    best = None
+    for (L, D) in _valid_patterns(n):
+        # il kodu: 01-81
+        il_best, il_score = None, -1e9
+        for il in range(1, 82):
+            s = f"{il:02d}"
+            sc = lp[0, CLS2IDX[s[0]]] + lp[1, CLS2IDX[s[1]]]
+            if sc > il_score:
+                il_best, il_score = s, sc
+        text, score, conf = il_best, il_score, [probs[0, CLS2IDX[il_best[0]]], probs[1, CLS2IDX[il_best[1]]]]
+        for i in range(2, 2 + L):
+            j = LETTER_IDX[np.argmax(lp[i, LETTER_IDX])]
+            text += CLASSES[j]; score += lp[i, j]; conf.append(probs[i, j])
+        for k, i in enumerate(range(2 + L, n)):
+            allowed = DIGIT_IDX[1:] if k == 0 else DIGIT_IDX  # seri 0 ile başlamaz
+            j = allowed[np.argmax(lp[i, allowed])]
+            text += CLASSES[j]; score += lp[i, j]; conf.append(probs[i, j])
+        # boşluk ipucu: grup sınırlarında büyük boşluk beklenir
+        if gaps is not None and len(gaps) == n - 1:
+            g = gaps / (np.median(gaps) + 1e-6)
+            bonus = 0.25 * (min(g[1], 3) + min(g[1 + L], 3))
+            score += bonus
+        if best is None or score > best[1]:
+            best = (text, score, conf)
+    if best is None:
+        return None
+    return best[0], best[1] / n, [float(c) for c in best[2]]
+
+
+def format_plate(t: str) -> str:
+    if not t or len(t) < 4:
+        return t or ""
+    i = 2
+    while i < len(t) and t[i].isalpha():
+        i += 1
+    return f"{t[:2]} {t[2:i]} {t[i:]}"
+
+
+def is_valid_plate(t: str) -> bool:
+    t = t.replace(" ", "").upper()
+    if len(t) not in (7, 8) or not t[:2].isdigit() or not (1 <= int(t[:2]) <= 81):
+        return False
+    rest = t[2:]
+    i = 0
+    while i < len(rest) and rest[i] in LETTERS:
+        i += 1
+    L, D = i, len(rest) - i
+    return (L, D) in PLATE_FORMATS and rest[i:].isdigit()
+
+
+# ---------------------------------------------------------------- uçtan uca
+@dataclass
+class Result:
+    plate: str = ""
+    confidence: float = 0.0
+    char_conf: list = field(default_factory=list)
+    quad: np.ndarray = None
+    plate_img: np.ndarray = None
+    segments: list = field(default_factory=list)
+    plate_score: float = 0.0
+
+
+class PlateReader:
+    def __init__(self, char_clf, plate_clf, scaler_c=None, scaler_p=None):
+        self.char_clf = char_clf
+        self.plate_clf = plate_clf
+        self.scaler_c = scaler_c
+        self.scaler_p = scaler_p
+
+    # -- yardımcılar
+    def plate_scores(self, img, quads):
+        if not quads:
+            return np.array([])
+        X = np.stack([plate_features(warp_plate(img, q)) for q in quads])
+        if self.scaler_p is not None:
+            X = self.scaler_p.transform(X)
+        return self.plate_clf.predict_proba(X)[:, 1]
+
+    def char_probs(self, segs):
+        X = np.stack([char_features(s.crop) for s in segs])
+        if self.scaler_c is not None:
+            X = self.scaler_c.transform(X)
+        P = self.char_clf.predict_proba(X)
+        full = np.zeros((len(segs), len(CLASSES) + 1))
+        full[:, self.char_clf.classes_.astype(int)] = P
+        return full
+
+    def plate_hypotheses(self, plate_img):
+        """Düzeltilmiş plakadan tüm geçerli okuma hipotezlerini döner.
+
+        Her hipotez: dict(text, lp, conf, segs, dropped, garbage)
+        """
+        out = []
+        hyps = [h for h in segment_chars(plate_img) if len(h) >= 7]
+        if not hyps:
+            return out
+        # aynı kutu birden çok hipotezde geçer: her kutuyu bir kez sınıflandır
+        uniq = {}
+        for h in hyps:
+            for sgm in h:
+                uniq.setdefault((sgm.x, sgm.y, sgm.w, sgm.h), sgm)
+        keys = list(uniq)
+        Pu = self.char_probs([uniq[k] for k in keys])
+        kidx = {k: i for i, k in enumerate(keys)}
+        for segs in hyps:
+            n = len(segs)
+            P = Pu[[kidx[(sg.x, sg.y, sg.w, sg.h)] for sg in segs]]
+            idx = list(range(n))
+            while len(idx) > 8:  # en "karakter-dışı" bileşenleri at
+                idx.remove(max(idx, key=lambda i: P[i, GARBAGE]))
+            options = [idx]
+            if len(idx) == 8:  # 8'den birini atarak 7'li de dene
+                options += [idx[:k] + idx[k + 1:] for k in (0, len(idx) - 1)]
+            for opt in options:
+                ss = [segs[i] for i in opt]
+                gaps = np.array([ss[i + 1].x - (ss[i].x + ss[i].w) for i in range(len(ss) - 1)], np.float32)
+                d = decode(P[opt], gaps)
+                if d is None:
+                    continue
+                dropped = [i for i in range(n) if i not in opt]
+                # atılan bileşen gerçekten karakter gibi görünüyorsa cezalandır
+                drop_pen = float(sum(P[i, :GARBAGE].max() for i in dropped))
+                out.append(dict(text=d[0], lp=d[1], conf=d[2], segs=ss, drop_pen=drop_pen,
+                                garbage=float(P[opt, GARBAGE].mean())))
+        return out
+
+    @staticmethod
+    def _score(h, plate_score):
+        return (h["lp"] - W_DROP * h["drop_pen"] - W_GARB * h["garbage"]
+                + W_PLATE * math.log(max(plate_score, 1e-3)))
+
+    def read_plate_image(self, plate_img):
+        hs = self.plate_hypotheses(plate_img)
+        if not hs:
+            return None
+        h = max(hs, key=lambda h: self._score(h, 1.0))
+        return h["text"], h["lp"], h["conf"], h["segs"]
+
+    def read(self, img: np.ndarray, top_k: int = 10, return_all: bool = False):
+        quads = generate_candidates(img)
+        if not quads:
+            return (Result(), []) if return_all else Result()
+        scores = self.plate_scores(img, quads)
+        order = np.argsort(-scores)[:top_k]
+        cands = []
+        for rank, i in enumerate(order):
+            if rank >= 5 and scores[i] < 0.01:  # zayıf adaylarla vakit kaybetme
+                break
+            for pad in (0.0, 0.06):
+                warp = warp_plate(img, quads[i], pad)
+                for h in self.plate_hypotheses(warp):
+                    h.update(quad=quads[i], warp=warp, plate_score=float(scores[i]),
+                             score=self._score(h, float(scores[i])))
+                    cands.append(h)
+        cands.sort(key=lambda h: -h["score"])
+        if cands:
+            b = cands[0]
+            best = Result(b["text"], float(np.exp(b["lp"])), b["conf"], b["quad"], b["warp"], b["segs"], b["plate_score"])
+        else:  # okunamadıysa en iyi adayı yine de göster
+            q = quads[order[0]]
+            best = Result("", 0.0, [], q, warp_plate(img, q), [], float(scores[order[0]]))
+        if not return_all:
+            return best
+        alts, seen = [], set()
+        for h in cands:
+            if h["text"] not in seen:
+                seen.add(h["text"])
+                alts.append((h["text"], h["score"]))
+        return best, alts
+
+
+def draw_result(img: np.ndarray, res: Result) -> np.ndarray:
+    out = img.copy()
+    if res.quad is not None:
+        q = order_quad(res.quad).astype(np.int32)
+        cv2.polylines(out, [q], True, (0, 220, 0), max(2, img.shape[1] // 300))
+        if res.plate:
+            x, y = q[:, 0].min(), max(20, q[:, 1].min() - 10)
+            fs = max(0.6, img.shape[1] / 900)
+            cv2.putText(out, format_plate(res.plate), (int(x), int(y)), cv2.FONT_HERSHEY_SIMPLEX, fs, (0, 0, 0), 5)
+            cv2.putText(out, format_plate(res.plate), (int(x), int(y)), cv2.FONT_HERSHEY_SIMPLEX, fs, (0, 255, 0), 2)
+    return out
+
+
+def draw_segments(plate_img: np.ndarray, segs) -> np.ndarray:
+    out = plate_img.copy() if plate_img.ndim == 3 else cv2.cvtColor(plate_img, cv2.COLOR_GRAY2BGR)
+    for s in segs:
+        cv2.rectangle(out, (s.x, s.y), (s.x + s.w, s.y + s.h), (0, 0, 255), 1)
+    return out
