@@ -45,7 +45,7 @@ def _restore_layout():
     if not (root / "config.py").exists():
         return
     (root / "plaka").mkdir(exist_ok=True)
-    for f in ("__init__.py", "config.py", "pipeline.py", "synth.py", "train.py", "realistic.py", "realdata.py", "batch.py", "train_real.py"):
+    for f in ("__init__.py", "config.py", "pipeline.py", "synth.py", "train.py", "realistic.py", "realdata.py", "batch.py", "train_real.py", "detector.py", "loc_eval.py"):
         if (root / f).exists():
             shutil.copy(root / f, root / "plaka" / f)
     (root / "plaka" / "__init__.py").touch()

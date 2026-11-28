@@ -60,7 +60,7 @@ def plate_from_name(name: str):
     return None
 
 
-_NAME_RE = re.compile(r"^([A-Z0-9]+)_(\d{14})_(\d+)_(\d+)_(\d+)_(\d+)_(\d+)$")
+_NAME_RE = re.compile(r"^(?:E\d+_)?([A-Z0-9]+)_(\d{14})_(\d+)_(\d+)_(\d+)_(\d+)_(\d+)$")  # "e2_" gibi önekler
 
 
 def parse_name(name: str):

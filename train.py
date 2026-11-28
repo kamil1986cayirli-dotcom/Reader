@@ -135,7 +135,7 @@ def load_reader(version=None):
         return None, None
     d = MODELS_DIR / version
     m = joblib.load(d / "model.joblib")
-    return PlateReader(m["char_clf"], m["plate_clf"], m["scaler_c"], m["scaler_p"], m.get("calibrator")), version
+    return PlateReader(m["char_clf"], m["plate_clf"], m["scaler_c"], m["scaler_p"], m.get("calibrator"), m.get("detector")), version
 
 
 def list_versions():

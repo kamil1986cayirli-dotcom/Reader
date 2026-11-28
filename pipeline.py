@@ -308,6 +308,9 @@ def _binarizations(gray: np.ndarray):
     for bs, C in ((31, 10), (51, 15)):
         out.append(cv2.adaptiveThreshold(g, 255, cv2.ADAPTIVE_THRESH_GAUSSIAN_C, cv2.THRESH_BINARY_INV, bs, C))
     # iç bölgeye göre otsu (çerçeve ve TR şeridini dışarıda bırakarak eşik hesapla)
+    # netleştirme (unsharp mask): bulanık / gece görüntülerinde karakter kenarlarını keskinleştirir
+    sh = cv2.addWeighted(g, 1.7, cv2.GaussianBlur(g, (0, 0), 2.0), -0.7, 0)
+    out.append(cv2.adaptiveThreshold(sh, 255, cv2.ADAPTIVE_THRESH_GAUSSIAN_C, cv2.THRESH_BINARY_INV, 25, 8))
     inner = g[int(PLATE_H * 0.15):int(PLATE_H * 0.85), int(PLATE_W * 0.12):int(PLATE_W * 0.97)]
     t, _ = cv2.threshold(inner, 0, 255, cv2.THRESH_BINARY | cv2.THRESH_OTSU)
     out.append(((g < t) * 255).astype(np.uint8))
@@ -486,7 +489,8 @@ class Result:
 
 
 class PlateReader:
-    def __init__(self, char_clf, plate_clf, scaler_c=None, scaler_p=None, calibrator=None):
+    def __init__(self, char_clf, plate_clf, scaler_c=None, scaler_p=None, calibrator=None, detector=None):
+        self.detector = detector  # öğrenilmiş plaka konum dedektörü (HOG+SVM), yoksa klasik aday üretimi
         self.char_clf = char_clf
         self.plate_clf = plate_clf
         self.scaler_c = scaler_c
@@ -579,9 +583,29 @@ class PlateReader:
     # Aday dörtgen + kırpım varyantları: (yatay, dikey) büyütme. Dar kırpımda dışarıda kalan karakteri yakalar.
     VARIANTS = ((1.0, 1.0), (1.06, 1.06), (1.14, 1.04))
 
+    def locate(self, img):
+        """Plaka aday dörtgenleri. Dedektör varsa önce onun bulduğu bölgeler ve bu bölgelerle örtüşen
+        klasik adaylar kullanılır; dedektör bir şey bulamazsa tüm görüntüde klasik aday üretimine dönülür."""
+        classic = generate_candidates(img)
+        if self.detector is None:
+            return classic
+        from plaka import detector as _D
+        hits = _D.detect(img, self.detector, top=4)
+        if not hits:
+            return classic
+        quads = _D.candidate_quads(img, self.detector, hits=hits)
+        zones = [h[0] for h in hits[:3]]
+        for q in classic:
+            x0, y0 = q.min(0)
+            x1, y1 = q.max(0)
+            r = (x0, y0, x1 - x0, y1 - y0)
+            if any(_D.rect_iou(r, z) >= 0.35 for z in zones):
+                quads.append(q)
+        return quads
+
     def read(self, img: np.ndarray, top_k: int = 8, return_all: bool = False):
         img = mask_overlays(img)
-        quads = generate_candidates(img)
+        quads = self.locate(img)
         if not quads:
             return (Result(), []) if return_all else Result()
         scores = self.plate_scores(img, quads)

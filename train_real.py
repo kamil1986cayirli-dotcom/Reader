@@ -25,7 +25,7 @@ from sklearn.preprocessing import StandardScaler
 
 from .config import CLS2IDX, MODELS_DIR, PLATE_H, PLATE_W
 from .pipeline import (GARBAGE, PlateReader, Segment, char_features, generate_candidates, mask_overlays,
-                       plate_features, quad_iou, segment_chars, warp_plate)
+                       order_quad, plate_features, quad_iou, segment_chars, warp_plate)
 from .realdata import REAL_DIR, load_align, load_index
 from .train import (_aug_char, _jitter_quad, _next_version, _svm, current_version, fit_calibrator,
                     load_feedback, load_reader, force_align, chars_from_known_quad, FEEDBACK_DIR, FEEDBACK_WEIGHT)
@@ -51,6 +51,12 @@ def _sample_feats(img, quad, plate, segs, rng, weight=1.0, n_neg=6, n_aug=1):
         Xp.append(plate_features(warp_plate(img, q))); yp.append(1)
     negs = [c for c in generate_candidates(img) if quad_iou(c, quad) < 0.3]
     rng.shuffle(negs)
+    # eksik kırpım negatifleri: plakanın sağ/sol çeyreği dışarıda kalan dörtgenler "plaka değil" sayılır,
+    # böylece model karakterleri kesen dar kırpımlar yerine plakanın tamamını seçmeyi öğrenir
+    q = order_quad(quad)
+    ux = (q[1] - q[0] + q[2] - q[3]) / 2
+    for shift in (0.28, -0.28):
+        Xp.append(plate_features(warp_plate(img, q + ux * shift))); yp.append(0)
     for j, c in enumerate(negs[:n_neg]):
         w_ = warp_plate(img, c)
         Xp.append(plate_features(w_)); yp.append(0)
@@ -171,11 +177,13 @@ def fit(cap_char=700, cap_plate=9000, log=print):
     sc_c = StandardScaler().fit(Xc); sc_p = StandardScaler().fit(Xp)
     char_clf = _svm(10).fit(sc_c.transform(Xc), yc, sample_weight=wc)
     plate_clf = _svm(5).fit(sc_p.transform(Xp), yp, sample_weight=wp)
+    from plaka import detector as _D
+    det = _D.train([r for r in load_index("train") if r.get("bbox")], log=log)
     version = _next_version()
     vdir = MODELS_DIR / version
     vdir.mkdir(parents=True)
     joblib.dump({"char_clf": char_clf, "plate_clf": plate_clf, "scaler_c": sc_c, "scaler_p": sc_p,
-                 "calibrator": None}, vdir / "model.joblib", compress=3)
+                 "calibrator": None, "detector": det}, vdir / "model.joblib", compress=3)
     meta = {"version": version, "trained_at": datetime.now().isoformat(timespec="seconds"),
             "parent": current_version(), "data": "gercek" if not sup else "hibrit", "n_char_samples": int(len(yc)),
             "n_plate_samples": int(len(yp)), "n_real_images": n_real_imgs, "n_synth_support": int(len(sup[1])) if sup else 0,
