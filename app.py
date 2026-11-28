@@ -3,11 +3,11 @@
 Çalıştırma:  streamlit run app.py
 """
 import hashlib
+import html
 import json
 import random
-from datetime import datetime
-
 import shutil
+from datetime import datetime
 from pathlib import Path
 
 import cv2
@@ -19,7 +19,7 @@ import streamlit as st
 def _restore_layout():
     """Dosyalar GitHub'a klasörsüz (hepsi kökte) yüklendiyse klasör yapısını yeniden kurar."""
     root = Path(__file__).resolve().parent
-    if (root / "plaka" / "config.py").exists() or not (root / "config.py").exists():
+    if not (root / "config.py").exists():
         return
     (root / "plaka").mkdir(exist_ok=True)
     for f in ("__init__.py", "config.py", "pipeline.py", "synth.py", "train.py"):
@@ -30,22 +30,66 @@ def _restore_layout():
     for f in list(root.glob("*.ttf")) + list(root.glob("*.otf")):
         field = f.name.startswith(("Carlito", "GilliusADF"))
         shutil.copy(f, root / "fonts" / ("field" if field else "") / f.name)
-    if (root / "model.joblib").exists() and not (root / "models" / "v001").exists():
-        (root / "models" / "v001").mkdir(parents=True)
-        shutil.copy(root / "model.joblib", root / "models" / "v001" / "model.joblib")
-        if (root / "meta.json").exists():
-            shutil.copy(root / "meta.json", root / "models" / "v001" / "meta.json")
-        (root / "models" / "current.txt").write_text("v001")
+    if (root / "model.joblib").exists():
+        v1 = root / "models" / "v001"
+        v1.mkdir(parents=True, exist_ok=True)
+        if not (v1 / "model.joblib").exists() or (root / "model.joblib").stat().st_mtime > (v1 / "model.joblib").stat().st_mtime:
+            shutil.copy(root / "model.joblib", v1 / "model.joblib")
+            if (root / "meta.json").exists():
+                shutil.copy(root / "meta.json", v1 / "meta.json")
+        if not (root / "models" / "current.txt").exists():
+            (root / "models" / "current.txt").write_text("v001")
 
 
 _restore_layout()
 
-from plaka.config import AUTO_RETRAIN_EVERY, FEEDBACK_DIR, MODELS_DIR, SYNTH_DIR
-from plaka.pipeline import draw_result, draw_segments, format_plate, is_valid_plate
-from plaka.train import (append_feedback, current_version, list_versions,
+from plaka.config import AUTO_RETRAIN_EVERY, FEEDBACK_DIR, MODELS_DIR, SYNTH_DIR  # noqa: E402
+from plaka.pipeline import draw_result, draw_segments, format_plate, is_valid_plate  # noqa: E402
+from plaka.train import (append_feedback, current_version, list_versions,  # noqa: E402
                          load_feedback, load_reader, load_synthetic, train)
 
-st.set_page_config(page_title="İSPARK Plaka Tanıma", page_icon="🚗", layout="wide")
+st.set_page_config(page_title="İSPARK Plaka Tanıma", page_icon="🅿️", layout="wide")
+
+# Güven eşikleri (gerçek veriyle yeniden belirlenecek)
+HIGH, MID = 90, 70
+
+# ------------------------------------------------------------------ stil
+st.markdown("""
+<style>
+#MainMenu, footer {visibility: hidden;}
+.block-container {padding-top: 1.2rem; max-width: 1280px;}
+.app-header {background: #0f2747; color: #fff; border-radius: 10px; padding: 18px 24px; margin-bottom: 18px;
+  display: flex; justify-content: space-between; align-items: center;}
+.app-header h1 {font-size: 1.35rem; margin: 0; color: #fff; font-weight: 650; letter-spacing: .2px;}
+.app-header p {margin: 2px 0 0; color: #b9c7da; font-size: .85rem;}
+.badge {background: rgba(255,255,255,.12); border: 1px solid rgba(255,255,255,.25); border-radius: 999px;
+  padding: 4px 12px; font-size: .78rem; color: #fff; white-space: nowrap;}
+.tr-plate {display: inline-flex; align-items: stretch; border: 3px solid #111; border-radius: 8px; background: #fff;
+  height: 66px; box-shadow: 0 1px 3px rgba(0,0,0,.15); overflow: hidden;}
+.tr-plate .band {background: #1e4fae; width: 34px; display: flex; align-items: flex-end; justify-content: center;
+  color: #fff; font-weight: 700; font-size: .72rem; padding-bottom: 6px;}
+.tr-plate .txt {font-family: "DIN Alternate", "Arial Narrow", Arial, sans-serif; font-weight: 700; font-size: 2.3rem;
+  color: #111; padding: 0 20px; display: flex; align-items: center; letter-spacing: 2px; white-space: nowrap;}
+.tr-plate.empty .txt {color: #9aa3ae; font-size: 1.3rem; letter-spacing: 0;}
+.conf-wrap {display: flex; align-items: center; gap: 16px; margin: 16px 0 6px;}
+.ring {width: 86px; height: 86px; border-radius: 50%; display: grid; place-items: center; flex: none;}
+.ring > div {width: 66px; height: 66px; border-radius: 50%; background: var(--background-color, #fff);
+  display: grid; place-items: center; font-weight: 700; font-size: 1.35rem;}
+.ring small {font-size: .6rem; font-weight: 500; color: #6b7280; display: block; margin-top: -6px;}
+.verdict {font-weight: 650; font-size: .95rem;}
+.verdict-sub {color: #6b7280; font-size: .8rem;}
+.chips {display: flex; gap: 6px; flex-wrap: wrap; margin: 8px 0 4px;}
+.chip {border: 1px solid #d9dde3; border-radius: 6px; width: 40px; text-align: center; padding: 4px 0 3px;}
+.chip b {display: block; font-size: 1.05rem;}
+.chip span {font-size: .66rem; font-weight: 600;}
+.sec-title {font-size: .72rem; text-transform: uppercase; letter-spacing: .08em; color: #6b7280; font-weight: 650; margin: 14px 0 4px;}
+.kpi {border: 1px solid #e3e6ea; border-radius: 10px; padding: 14px 16px;}
+.kpi .l {font-size: .75rem; color: #6b7280;}
+.kpi .v {font-size: 1.6rem; font-weight: 700; margin-top: 2px;}
+.kpi .s {font-size: .72rem; color: #6b7280;}
+.muted {color: #6b7280; font-size: .82rem;}
+</style>
+""", unsafe_allow_html=True)
 
 
 # ------------------------------------------------------------------ yardımcılar
@@ -55,51 +99,87 @@ def get_reader(version):
     return reader
 
 
+def score(conf):
+    """0-1 olasılık -> 0-100 güven puanı (tam kesinlik iddia etmemek için en çok 99)."""
+    return int(min(99, max(0, round(conf * 100))))
+
+
+def level(s):
+    if s >= HIGH:
+        return "#15803d", "Yüksek güven", "Otomatik kabul edilebilir"
+    if s >= MID:
+        return "#b45309", "Orta güven", "Kontrol önerilir"
+    return "#b91c1c", "Düşük güven", "Operatör kontrolü gerekli"
+
+
+def plate_html(text):
+    if not text:
+        return '<div class="tr-plate empty"><div class="band">TR</div><div class="txt">Okunamadı</div></div>'
+    return f'<div class="tr-plate"><div class="band">TR</div><div class="txt">{html.escape(format_plate(text))}</div></div>'
+
+
+def confidence_html(s):
+    color, title, sub = level(s)
+    return (f'<div class="conf-wrap"><div class="ring" style="background:conic-gradient({color} {s * 3.6}deg,#e5e7eb 0)">'
+            f'<div style="color:{color}">{s}<small>/ 100</small></div></div>'
+            f'<div><div class="verdict" style="color:{color}">{title}</div>'
+            f'<div class="verdict-sub">{sub}</div>'
+            f'<div class="verdict-sub">Plakanın bütün olarak doğru okunduğuna dair güven puanı</div></div></div>')
+
+
+def chips_html(text, confs):
+    out = []
+    for ch, c in zip(text, confs):
+        s = int(round(c * 100))
+        color = level(s)[0]
+        out.append(f'<div class="chip" style="border-color:{color}55"><b>{html.escape(ch)}</b>'
+                   f'<span style="color:{color}">{s}</span></div>')
+    return '<div class="chips">' + "".join(out) + "</div>"
+
+
+def kpi(label, value, sub=""):
+    return f'<div class="kpi"><div class="l">{label}</div><div class="v">{value}</div><div class="s">{sub}</div></div>'
+
+
 def to_rgb(img):
     return cv2.cvtColor(img, cv2.COLOR_BGR2RGB)
 
 
 def decode_upload(data: bytes):
-    arr = np.frombuffer(data, np.uint8)
-    return cv2.imdecode(arr, cv2.IMREAD_COLOR)
+    return cv2.imdecode(np.frombuffer(data, np.uint8), cv2.IMREAD_COLOR)
 
 
 def pending_feedback_count():
     fb = load_feedback()
-    vs = list_versions()
-    last_used = max((v.get("n_feedback_total", 0) for v in vs), default=0)
+    last_used = max((v.get("n_feedback_total", 0) for v in list_versions()), default=0)
     return len(fb), max(0, len(fb) - last_used)
 
 
-def save_feedback(key, img_bytes, img, result, true_plate, correct):
+def save_feedback(key, img, result, true_plate, correct):
     FEEDBACK_DIR.joinpath("images").mkdir(parents=True, exist_ok=True)
-    fname = f"{key}.jpg"
-    cv2.imwrite(str(FEEDBACK_DIR / "images" / fname), img)
+    cv2.imwrite(str(FEEDBACK_DIR / "images" / f"{key}.jpg"), img)
     append_feedback({
-        "file": fname,
-        "true_plate": true_plate,
-        "predicted": result.plate,
-        "correct": str(bool(correct)),
-        "model_version": current_version(),
+        "file": f"{key}.jpg", "true_plate": true_plate, "predicted": result.plate,
+        "correct": str(bool(correct)), "model_version": current_version(),
         "timestamp": datetime.now().isoformat(timespec="seconds"),
         "quad": json.dumps(result.quad.round(1).tolist()) if result.quad is not None else "",
+        "confidence": f"{result.confidence:.4f}",
     })
 
 
 def run_training():
-    with st.status("Model yeniden eğitiliyor (sentetik + geri bildirim verisi)...", expanded=True) as s:
+    with st.status("Model yeniden eğitiliyor...", expanded=True) as s:
         meta = train(log=st.write)
         get_reader.clear()
         s.update(label=f"Eğitim tamamlandı: {meta['version']}"
-                       + (" (aktif)" if meta["promoted"] else " (aktif edilmedi)"), state="complete")
+                       + (" (devreye alındı)" if meta["promoted"] else " (önceki model korundu)"), state="complete")
     return meta
 
 
 # ------------------------------------------------------------------ ilk kurulum
 if not (SYNTH_DIR / "labels.csv").exists():
-    # Repoya veri klasörü yüklenmediyse (ör. Streamlit Cloud) aynı veriyi otomatik üret
     from plaka.synth import generate
-    with st.spinner("İlk açılış: 1000 sentetik plaka görüntüsü üretiliyor (yaklaşık 1 dk)..."):
+    with st.spinner("İlk açılış: sentetik test verisi hazırlanıyor (yaklaşık 1 dk)..."):
         generate(1000, seed=42)
 if current_version() is None:
     st.info("Henüz eğitilmiş model yok. İlk eğitim birkaç dakika sürer.")
@@ -112,152 +192,208 @@ version = current_version()
 try:
     reader = get_reader(version)
 except Exception as e:  # farklı scikit-learn sürümüyle kaydedilmiş model vb.
-    st.error(f"Model yüklenemedi ({e}). Bu bilgisayarda yeniden eğitmeniz gerekiyor.")
-    if st.button("Modeli bu bilgisayarda yeniden eğit", type="primary"):
+    st.error(f"Model yüklenemedi ({e}). Bu ortamda yeniden eğitmeniz gerekiyor.")
+    if st.button("Modeli yeniden eğit", type="primary"):
         (MODELS_DIR / "current.txt").unlink(missing_ok=True)
         run_training()
         st.rerun()
     st.stop()
 
+versions = list_versions()
+cur_meta = next((v for v in versions if v["version"] == version), {})
+total_fb, pending = pending_feedback_count()
+
+st.markdown(f"""
+<div class="app-header">
+  <div><h1>Plaka Tanıma ve Doğrulama</h1><p>İSPARK · PTS ikinci okuma katmanı</p></div>
+  <div class="badge">Aktif model {version} · {total_fb} etiket</div>
+</div>""", unsafe_allow_html=True)
+
 # ------------------------------------------------------------------ yan panel
 with st.sidebar:
-    st.header("🚗 Plaka Tanıma")
-    total_fb, pending = pending_feedback_count()
-    vs = list_versions()
-    cur_meta = next((v for v in vs if v["version"] == version), {})
-    st.metric("Aktif model", version)
-    c1, c2 = st.columns(2)
-    c1.metric("Geri bildirim", total_fb)
-    c2.metric("Eğitimde olmayan", pending)
+    st.markdown("#### Model")
     if cur_meta:
-        st.caption(f"Sentetik test doğruluğu: **{cur_meta['synthetic_test']['plate_acc']:.1%}**")
-    auto = st.toggle(f"Her {AUTO_RETRAIN_EVERY} yeni etikette otomatik eğit", value=True)
-    if st.button("🔁 Modeli şimdi yeniden eğit", width="stretch", disabled=pending == 0):
+        st.markdown(kpi("Test doğruluğu (plaka)", f"%{cur_meta['synthetic_test']['plate_acc'] * 100:.0f}",
+                        f"{version} · {cur_meta['trained_at'][:10]}"), unsafe_allow_html=True)
+    st.markdown("")
+    c1, c2 = st.columns(2)
+    c1.metric("Etiket", total_fb)
+    c2.metric("Eğitim bekleyen", pending)
+    auto = st.toggle(f"Her {AUTO_RETRAIN_EVERY} etikette otomatik eğit", value=True)
+    if st.button("Modeli şimdi yeniden eğit", width="stretch", disabled=pending == 0):
         run_training()
         st.rerun()
-    if pending == 0:
-        st.caption("Yeni geri bildirim gelince yeniden eğitim açılır.")
+    st.markdown("#### Güven seviyeleri")
+    st.markdown(f"""<div class="muted">
+    <b style="color:#15803d">{HIGH}-100</b> otomatik kabul<br>
+    <b style="color:#b45309">{MID}-{HIGH - 1}</b> kontrol önerilir<br>
+    <b style="color:#b91c1c">0-{MID - 1}</b> operatör kontrolü<br><br>
+    Puan, "100 benzer okumadan kaçı tamamen doğru" sorusunun karşılığıdır.
+    Eşikler gerçek veriyle yeniden belirlenecektir.</div>""", unsafe_allow_html=True)
 
-tab_read, tab_fb, tab_hist = st.tabs(["📷 Plaka Oku", "🗂️ Geri Bildirimler", "📈 Model Gelişimi"])
+tab_read, tab_fb, tab_perf = st.tabs(["Plaka Okuma", "Doğrulama Kayıtları", "Model Performansı"])
 
 # ------------------------------------------------------------------ 1) Okuma
 with tab_read:
-    st.subheader("Fotoğraf yükleyin")
-    col_u, col_s = st.columns([3, 1])
-    files = col_u.file_uploader("PTS kamera görüntüsü veya plaka kırpımı (birden fazla seçilebilir)",
-                                type=["jpg", "jpeg", "png", "bmp"], accept_multiple_files=True)
-    if col_s.button("🎲 Sentetik test görüntüsüyle dene"):
-        p, plate, _ = random.choice(load_synthetic("test"))
+    cu, cs = st.columns([4, 1], vertical_alignment="bottom")
+    files = cu.file_uploader("Kamera görüntüsü veya plaka kırpımı yükleyin (birden fazla seçilebilir)",
+                             type=["jpg", "jpeg", "png", "bmp"], accept_multiple_files=True)
+    if cs.button("Örnek görüntüyle dene", width="stretch"):
+        p, _, _ = random.choice(load_synthetic("test"))
         st.session_state["demo"] = (p.name, p.read_bytes())
 
     inputs = [(f.name, f.getvalue()) for f in (files or [])]
     if not inputs and "demo" in st.session_state:
         inputs = [st.session_state["demo"]]
+    if not inputs:
+        st.markdown('<div class="muted" style="padding:28px 0">Okuma yapmak için görüntü yükleyin veya örnek '
+                    'görüntüyle deneyin.</div>', unsafe_allow_html=True)
 
+    results = []
     for name, data in inputs:
-        key = hashlib.md5(data).hexdigest()[:16]
         img = decode_upload(data)
         if img is None:
             st.error(f"{name}: görüntü okunamadı")
             continue
         res, alts = reader.read(img, return_all=True)
-        st.divider()
-        left, right = st.columns([3, 2])
-        left.image(to_rgb(draw_result(img, res)), caption=name, width="stretch")
-        with right:
-            if res.plate:
-                st.markdown(f"### Okunan plaka: `{format_plate(res.plate)}`")
-                st.progress(min(1.0, res.confidence), text=f"Güven: {res.confidence:.0%}")
-            else:
-                st.markdown("### Plaka okunamadı")
-            if res.plate_img is not None:
-                st.image(to_rgb(draw_segments(res.plate_img, res.segments)),
-                         caption="Düzeltilmiş plaka + karakter kesitleri", width="stretch")
-            if res.char_conf:
-                st.caption("Karakter güvenleri: " + "  ".join(
-                    f"{c}:{p:.0%}" for c, p in zip(res.plate, res.char_conf)))
-            if len(alts) > 1:
-                st.caption("Alternatif okumalar: " + ", ".join(format_plate(a) for a, _ in alts[1:4]))
+        results.append((name, data, img, res, alts))
 
-            done = st.session_state.get(f"done_{key}")
-            if done:
-                st.success(f"Kaydedildi: {done}")
-                continue
-            st.markdown("**Okuma doğru mu?**")
-            b1, b2 = st.columns(2)
-            if b1.button("✅ True — doğru", key=f"t_{key}", disabled=not res.plate, width="stretch"):
-                save_feedback(key, data, img, res, res.plate, True)
-                st.session_state[f"done_{key}"] = f"{format_plate(res.plate)} (doğru)"
-                st.rerun()
-            if b2.button("❌ False — yanlış", key=f"f_{key}", width="stretch"):
-                st.session_state[f"wrong_{key}"] = True
-            if st.session_state.get(f"wrong_{key}"):
-                options = [format_plate(a) for a, _ in alts[1:4]]
-                pick = st.radio("Doğrusu alternatiflerden biri mi?", options + ["Hiçbiri — elle gireceğim"],
-                                key=f"r_{key}") if options else "Hiçbiri — elle gireceğim"
-                manual = st.text_input("Doğru plaka (ör. 34 ABC 123)", key=f"m_{key}",
-                                       value="" if pick.startswith("Hiçbiri") else pick)
-                if st.button("Kaydet", key=f"s_{key}", type="primary"):
-                    tp = manual.replace(" ", "").upper()
-                    if not is_valid_plate(tp):
-                        st.error("Geçerli bir Türk plakası değil (il kodu 01-81 + 1-3 harf + 2-5 rakam).")
-                    else:
-                        save_feedback(key, data, img, res, tp, False)
-                        st.session_state[f"done_{key}"] = f"{format_plate(tp)} (düzeltildi)"
-                        st.rerun()
+    if len(results) > 1:
+        summary = pd.DataFrame([{
+            "Dosya": n, "Plaka": format_plate(r.plate) or "Okunamadı", "Güven": score(r.confidence),
+            "Durum": level(score(r.confidence))[2] if r.plate else "Operatör kontrolü gerekli",
+        } for n, _, _, r, _ in results])
+        st.markdown('<div class="sec-title">Toplu okuma özeti</div>', unsafe_allow_html=True)
+        st.dataframe(summary, hide_index=True, width="stretch", column_config={
+            "Güven": st.column_config.ProgressColumn("Güven (0-100)", min_value=0, max_value=100, format="%d")})
 
-    # otomatik yeniden eğitim
+    for name, data, img, res, alts in results:
+        key = hashlib.md5(data).hexdigest()[:16]
+        s = score(res.confidence) if res.plate else 0
+        with st.container(border=True):
+            left, right = st.columns([5, 4], gap="large")
+            with left:
+                st.image(to_rgb(draw_result(img, res)), caption=name, width="stretch")
+                if res.plate_img is not None:
+                    st.image(to_rgb(draw_segments(res.plate_img, res.segments)),
+                             caption="Düzeltilmiş plaka ve karakter kesitleri", width="stretch")
+            with right:
+                st.markdown('<div class="sec-title">Okunan plaka</div>' + plate_html(res.plate), unsafe_allow_html=True)
+                st.markdown(confidence_html(s), unsafe_allow_html=True)
+                if res.char_conf:
+                    st.markdown('<div class="sec-title">Karakter bazında güven</div>'
+                                + chips_html(res.plate, res.char_conf), unsafe_allow_html=True)
+                if len(alts) > 1:
+                    st.markdown('<div class="sec-title">Alternatif okumalar</div><div class="muted">'
+                                + " · ".join(html.escape(format_plate(a)) for a, _ in alts[1:4]) + "</div>",
+                                unsafe_allow_html=True)
+
+                st.markdown('<div class="sec-title">Doğrulama</div>', unsafe_allow_html=True)
+                done = st.session_state.get(f"done_{key}")
+                if done:
+                    st.success(f"Kaydedildi: {done}")
+                    continue
+                b1, b2 = st.columns(2)
+                if b1.button("Doğru", key=f"t_{key}", type="primary", disabled=not res.plate, width="stretch"):
+                    save_feedback(key, img, res, res.plate, True)
+                    st.session_state[f"done_{key}"] = f"{format_plate(res.plate)} (doğru)"
+                    st.rerun()
+                if b2.button("Yanlış", key=f"f_{key}", width="stretch"):
+                    st.session_state[f"wrong_{key}"] = True
+                if st.session_state.get(f"wrong_{key}"):
+                    options = [format_plate(a) for a, _ in alts[1:4]]
+                    pick = st.radio("Doğru plaka alternatiflerden biri mi?", options + ["Hiçbiri, elle gireceğim"],
+                                    key=f"r_{key}") if options else "Hiçbiri, elle gireceğim"
+                    manual = st.text_input("Doğru plaka", key=f"m_{key}", placeholder="34 ABC 123",
+                                           value="" if pick.startswith("Hiçbiri") else pick)
+                    if st.button("Kaydet", key=f"s_{key}", type="primary"):
+                        tp = manual.replace(" ", "").upper()
+                        if not is_valid_plate(tp):
+                            st.error("Geçerli bir Türk plakası değil (il kodu 01-81, 1-3 harf, 2-5 rakam).")
+                        else:
+                            save_feedback(key, img, res, tp, False)
+                            st.session_state[f"done_{key}"] = f"{format_plate(tp)} (düzeltildi)"
+                            st.rerun()
+
     _, pending_now = pending_feedback_count()
     if auto and pending_now >= AUTO_RETRAIN_EVERY:
-        st.info(f"{pending_now} yeni etiket birikti — otomatik yeniden eğitim başlıyor.")
+        st.info(f"{pending_now} yeni etiket birikti, otomatik yeniden eğitim başlıyor.")
         run_training()
         st.rerun()
 
-# ------------------------------------------------------------------ 2) Geri bildirimler
+# ------------------------------------------------------------------ 2) Doğrulama kayıtları
 with tab_fb:
     fb = load_feedback()
     if not fb:
-        st.info("Henüz geri bildirim yok. 'Plaka Oku' sekmesinde fotoğraf yükleyip True/False işaretleyin.")
+        st.markdown('<div class="muted" style="padding:28px 0">Henüz doğrulama kaydı yok. Plaka Okuma ekranında '
+                    'okumaları Doğru / Yanlış olarak işaretleyin.</div>', unsafe_allow_html=True)
     else:
         df = pd.DataFrame(fb)
         df["correct"] = df["correct"] == "True"
-        c1, c2, c3 = st.columns(3)
-        c1.metric("Toplam etiket", len(df))
-        c2.metric("Canlı doğruluk (tüm zamanlar)", f"{df['correct'].mean():.1%}")
-        last = df.tail(20)
-        c3.metric("Son 20 görüntüde doğruluk", f"{last['correct'].mean():.1%}")
-        st.caption("Canlı doğruluk, modelin daha önce görmediği fotoğraflarda kullanıcı işaretlerinden hesaplanır "
-                   "— gerçek saha performansının en dürüst ölçüsüdür.")
-        by_v = df.groupby("model_version")["correct"].agg(["mean", "count"]).rename(
-            columns={"mean": "doğruluk", "count": "görüntü"})
-        st.dataframe(by_v.style.format({"doğruluk": "{:.1%}"}), width="stretch")
-        st.dataframe(df[["timestamp", "file", "predicted", "true_plate", "correct", "model_version"]]
-                     .iloc[::-1], width="stretch", hide_index=True)
+        df["guven"] = (pd.to_numeric(df.get("confidence"), errors="coerce") * 100).clip(0, 99).round()
+        k = st.columns(4)
+        k[0].markdown(kpi("Toplam kayıt", len(df)), unsafe_allow_html=True)
+        k[1].markdown(kpi("Plaka doğruluğu", f"%{df['correct'].mean() * 100:.0f}", "tüm kayıtlar"), unsafe_allow_html=True)
+        k[2].markdown(kpi("Son 20 kayıt", f"%{df.tail(20)['correct'].mean() * 100:.0f}", "plaka doğruluğu"), unsafe_allow_html=True)
+        k[3].markdown(kpi("Ortalama güven", f"{df['guven'].mean():.0f}" if df["guven"].notna().any() else "-",
+                          "0-100"), unsafe_allow_html=True)
+        st.markdown('<div class="sec-title">Kayıtlar</div>', unsafe_allow_html=True)
+        view = df.assign(Okunan=df["predicted"].map(format_plate), Doğru=df["true_plate"].map(format_plate))
+        view = view[["timestamp", "Okunan", "Doğru", "correct", "guven", "model_version"]].iloc[::-1]
+        st.dataframe(view, hide_index=True, width="stretch", column_config={
+            "timestamp": "Zaman", "correct": st.column_config.CheckboxColumn("Doğru mu"),
+            "guven": st.column_config.ProgressColumn("Güven", min_value=0, max_value=100, format="%d"),
+            "model_version": "Model"})
 
-# ------------------------------------------------------------------ 3) Model gelişimi
-with tab_hist:
-    vs = list_versions()
+# ------------------------------------------------------------------ 3) Model performansı
+with tab_perf:
     fb = pd.DataFrame(load_feedback())
+    st.markdown('<div class="sec-title">Güven puanı ne kadar güvenilir?</div>', unsafe_allow_html=True)
+    st.markdown('<div class="muted">Her güven aralığında, okumaların gerçekte ne kadarının doğru çıktığı. '
+                'İyi kalibre edilmiş bir modelde iki sütun birbirine yakın olur.</div>', unsafe_allow_html=True)
     rows = []
-    for v in vs:
+    if len(fb) and "confidence" in fb:
+        fb["c"] = pd.to_numeric(fb["confidence"], errors="coerce")
+        fb = fb.dropna(subset=["c"])
+        for lo, hi, lbl in ((0, MID, f"0-{MID - 1}"), (MID, HIGH, f"{MID}-{HIGH - 1}"), (HIGH, 101, f"{HIGH}-100")):
+            m = (fb["c"] * 100 >= lo) & (fb["c"] * 100 < hi)
+            if m.any():
+                rows.append({"Güven aralığı": lbl, "Kayıt": int(m.sum()), "Ortalama güven": fb.loc[m, "c"].mean() * 100,
+                             "Gerçek doğruluk (%)": (fb.loc[m, "correct"] == "True").mean() * 100, "Kaynak": "Doğrulama kayıtları"})
+    if not rows and cur_meta.get("calibration"):
+        for b in cur_meta["calibration"]["bins"]:
+            rows.append({"Güven aralığı": b["aralik"], "Kayıt": b["n"], "Ortalama güven": b["ort_guven"] * 100,
+                         "Gerçek doğruluk (%)": b["gercek_dogruluk"] * 100, "Kaynak": "Test seti"})
+    if rows:
+        st.dataframe(pd.DataFrame(rows), hide_index=True, width="stretch", column_config={
+            "Ortalama güven": st.column_config.NumberColumn(format="%.0f"),
+            "Gerçek doğruluk (%)": st.column_config.ProgressColumn(min_value=0, max_value=100, format="%.0f")})
+    else:
+        st.markdown('<div class="muted">Kalibrasyon bilgisi henüz yok.</div>', unsafe_allow_html=True)
+
+    st.markdown('<div class="sec-title">Model sürümleri</div>', unsafe_allow_html=True)
+    hist = []
+    for v in versions:
         live = None
         if len(fb):
             sub = fb[fb["model_version"] == v["version"]]
-            live = (sub["correct"] == "True").mean() if len(sub) else None
-        rows.append({
-            "versiyon": v["version"], "tarih": v["trained_at"],
-            "sentetik test": v["synthetic_test"]["plate_acc"],
-            "canlı doğruluk": live,
-            "kullanılan geri bildirim": f"{v['n_feedback_used']}/{v['n_feedback_total']}",
-            "aktif": "✅" if v["version"] == version else ("" if v["promoted"] else "reddedildi"),
+            live = (sub["correct"] == "True").mean() * 100 if len(sub) else None
+        hist.append({
+            "Sürüm": v["version"], "Eğitim tarihi": v["trained_at"].replace("T", " ")[:16],
+            "Test doğruluğu (%)": v["synthetic_test"]["plate_acc"] * 100,
+            "Sahada doğruluk (%)": live,
+            "Kullanılan etiket": v["n_feedback_used"],
+            "Durum": "Aktif" if v["version"] == version else ("Arşiv" if v["promoted"] else "Reddedildi"),
         })
-    hist = pd.DataFrame(rows)
-    if len(hist):
-        st.line_chart(hist.set_index("versiyon")[["sentetik test", "canlı doğruluk"]])
-        st.dataframe(hist.style.format({"sentetik test": "{:.1%}", "canlı doğruluk": lambda x: "-" if pd.isna(x) else f"{x:.1%}"}),
-                     width="stretch", hide_index=True)
-        sel = st.selectbox("Başka bir versiyona dön (rollback)", [v["version"] for v in vs][::-1])
-        if st.button("Bu versiyonu aktif yap") and sel != version:
-            (MODELS_DIR / "current.txt").write_text(sel)
-            get_reader.clear()
-            st.rerun()
+    hdf = pd.DataFrame(hist)
+    if len(hdf) > 1:
+        st.line_chart(hdf.set_index("Sürüm")[["Test doğruluğu (%)", "Sahada doğruluk (%)"]], height=240)
+    st.dataframe(hdf, hide_index=True, width="stretch", column_config={
+        "Test doğruluğu (%)": st.column_config.NumberColumn(format="%.1f"),
+        "Sahada doğruluk (%)": st.column_config.NumberColumn(format="%.1f")})
+    cs1, cs2 = st.columns([3, 1], vertical_alignment="bottom")
+    sel = cs1.selectbox("Önceki bir sürüme dön", [v["version"] for v in versions][::-1])
+    if cs2.button("Sürümü etkinleştir", width="stretch") and sel != version:
+        (MODELS_DIR / "current.txt").write_text(sel)
+        get_reader.clear()
+        st.rerun()

@@ -13,5 +13,35 @@
   },
   "feedback_in_sample": null,
   "promoted": true,
-  "train_seconds": 569.6
+  "train_seconds": 569.6,
+  "calibration": {
+    "n": 199,
+    "brier": 0.04212299323600024,
+    "bins": [
+      {
+        "aralik": "0-50",
+        "n": 6,
+        "ort_guven": 0.10739213418510907,
+        "gercek_dogruluk": 0.0
+      },
+      {
+        "aralik": "50-70",
+        "n": 10,
+        "ort_guven": 0.6720892877844038,
+        "gercek_dogruluk": 0.5
+      },
+      {
+        "aralik": "70-90",
+        "n": 41,
+        "ort_guven": 0.7813091566304741,
+        "gercek_dogruluk": 0.8048780487804879
+      },
+      {
+        "aralik": "90-100",
+        "n": 142,
+        "ort_guven": 0.9900748907039504,
+        "gercek_dogruluk": 1.0
+      }
+    ]
+  }
 }

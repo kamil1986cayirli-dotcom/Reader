@@ -367,23 +367,39 @@ def is_valid_plate(t: str) -> bool:
 
 
 # ---------------------------------------------------------------- uçtan uca
+def confidence_features(char_conf, margin, plate_score):
+    """Plaka güven modelinin girdileri (hepsi okumanın kendisinden hesaplanır)."""
+    c = np.clip(np.asarray(char_conf, float), 1e-4, 1.0)
+    return [float(np.mean(np.log(c))), float(np.log(c.min())), float(min(margin, 5.0)),
+            float(np.log(max(plate_score, 1e-3)))]
+
+
 @dataclass
 class Result:
     plate: str = ""
-    confidence: float = 0.0
+    confidence: float = 0.0   # 0-1 arası: "bu plaka tamamen doğru" olasılığı
     char_conf: list = field(default_factory=list)
     quad: np.ndarray = None
     plate_img: np.ndarray = None
     segments: list = field(default_factory=list)
     plate_score: float = 0.0
+    features: list = None
 
 
 class PlateReader:
-    def __init__(self, char_clf, plate_clf, scaler_c=None, scaler_p=None):
+    def __init__(self, char_clf, plate_clf, scaler_c=None, scaler_p=None, calibrator=None):
         self.char_clf = char_clf
         self.plate_clf = plate_clf
         self.scaler_c = scaler_c
         self.scaler_p = scaler_p
+        self.calibrator = calibrator  # okuma özelliklerinden P(plaka doğru) tahmini
+
+    def plate_confidence(self, feats, char_conf):
+        """Plakanın bütün olarak doğru olma olasılığı, daima 0-1 arası."""
+        if self.calibrator is not None:
+            return float(self.calibrator.predict_proba([feats])[0, 1])
+        # kalibrasyon yoksa: tüm karakterlerin birlikte doğru olma olasılığı
+        return float(np.prod(np.clip(char_conf, 0, 1)))
 
     # -- yardımcılar
     def plate_scores(self, img, quads):
@@ -473,7 +489,11 @@ class PlateReader:
         cands.sort(key=lambda h: -h["score"])
         if cands:
             b = cands[0]
-            best = Result(b["text"], float(np.exp(b["lp"])), b["conf"], b["quad"], b["warp"], b["segs"], b["plate_score"])
+            second = next((h["score"] for h in cands if h["text"] != b["text"]), b["score"] - 5.0)
+            feats = confidence_features(b["conf"], b["score"] - second, b["plate_score"])
+            best = Result(b["text"], self.plate_confidence(feats, b["conf"]), b["conf"], b["quad"], b["warp"],
+                          b["segs"], b["plate_score"])
+            best.features = feats
         else:  # okunamadıysa en iyi adayı yine de göster
             q = quads[order[0]]
             best = Result("", 0.0, [], q, warp_plate(img, q), [], float(scores[order[0]]))

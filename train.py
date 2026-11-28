@@ -31,7 +31,7 @@ from .pipeline import (GARBAGE, PlateReader, Segment, char_features, generate_ca
 
 FEATURE_VERSION = "f1"  # özellik çıkarımı değişirse artırın (önbellek geçersiz olur)
 FEEDBACK_CSV = FEEDBACK_DIR / "labels.csv"
-FEEDBACK_FIELDS = ["file", "true_plate", "predicted", "correct", "model_version", "timestamp", "quad"]
+FEEDBACK_FIELDS = ["file", "true_plate", "predicted", "correct", "model_version", "timestamp", "quad", "confidence"]
 
 
 # ------------------------------------------------------------------ veri okuma
@@ -54,6 +54,15 @@ def load_feedback():
 
 def append_feedback(row: dict):
     FEEDBACK_DIR.mkdir(parents=True, exist_ok=True)
+    if FEEDBACK_CSV.exists():  # eski sürüm dosyasında eksik sütun varsa başlığı güncelle
+        old = list(csv.DictReader(open(FEEDBACK_CSV, encoding="utf-8")))
+        with open(FEEDBACK_CSV, encoding="utf-8") as f:
+            header = f.readline().strip().split(",")
+        if header != FEEDBACK_FIELDS:
+            with open(FEEDBACK_CSV, "w", newline="", encoding="utf-8") as f:
+                w = csv.DictWriter(f, fieldnames=FEEDBACK_FIELDS)
+                w.writeheader()
+                w.writerows({k: r.get(k, "") for k in FEEDBACK_FIELDS} for r in old)
     new = not FEEDBACK_CSV.exists()
     with open(FEEDBACK_CSV, "a", newline="", encoding="utf-8") as f:
         w = csv.DictWriter(f, fieldnames=FEEDBACK_FIELDS)
@@ -126,7 +135,7 @@ def load_reader(version=None):
         return None, None
     d = MODELS_DIR / version
     m = joblib.load(d / "model.joblib")
-    return PlateReader(m["char_clf"], m["plate_clf"], m["scaler_c"], m["scaler_p"]), version
+    return PlateReader(m["char_clf"], m["plate_clf"], m["scaler_c"], m["scaler_p"], m.get("calibrator")), version
 
 
 def list_versions():
@@ -144,18 +153,63 @@ def _next_version():
 
 
 # ------------------------------------------------------------------ değerlendirme
-def evaluate(reader: PlateReader, items, limit=None):
+def evaluate(reader: PlateReader, items, limit=None, records=None):
+    """Plaka ve karakter doğruluğu. records listesi verilirse (özellikler, doğru mu) çiftleri eklenir."""
     items = items[:limit] if limit else items
     ok = 0
     char_ok = char_tot = 0
     for path, plate, _ in items:
         img = cv2.imread(str(path))
-        pred = reader.read(img).plate
+        res = reader.read(img)
+        pred = res.plate
+        if records is not None and res.features is not None:
+            records.append((res.features, pred == plate))
         ok += pred == plate
         char_tot += len(plate)
         char_ok += sum(a == b for a, b in zip(pred, plate)) if len(pred) == len(plate) else 0
     n = max(len(items), 1)
     return {"plate_acc": ok / n, "char_acc": char_ok / max(char_tot, 1), "n": len(items)}
+
+
+# ------------------------------------------------------------------ güven kalibrasyonu
+def fit_calibrator(records):
+    """Okuma özelliklerinden "plaka tamamen doğru" olasılığını öğrenen lojistik model.
+
+    Çıktı 0-1 arasıdır; 100 ile çarpılınca "100 benzer okumadan kaçı doğru" anlamına gelir.
+    """
+    from sklearn.linear_model import LogisticRegression
+    X = np.array([r[0] for r in records], float)
+    y = np.array([int(r[1]) for r in records])
+    if len(records) < 30 or y.min() == y.max():
+        return None, None
+    cal = LogisticRegression(C=1.0, max_iter=1000).fit(X, y)
+    p = cal.predict_proba(X)[:, 1]
+    bins = []
+    for lo, hi in ((0, .5), (.5, .7), (.7, .9), (.9, 1.01)):
+        m = (p >= lo) & (p < hi)
+        if m.sum():
+            bins.append({"aralik": f"{int(lo*100)}-{min(int(hi*100), 100)}", "n": int(m.sum()),
+                         "ort_guven": float(p[m].mean()), "gercek_dogruluk": float(y[m].mean())})
+    stats = {"n": int(len(y)), "brier": float(np.mean((p - y) ** 2)), "bins": bins}
+    return cal, stats
+
+
+def calibrate_existing(version=None, log=print):
+    """Mevcut bir modele (ör. v001) yeniden eğitmeden güven kalibrasyonu ekler."""
+    reader, version = load_reader(version)
+    reader.calibrator = None
+    recs = []
+    evaluate(reader, load_synthetic("test"), records=recs)
+    cal, stats = fit_calibrator(recs)
+    d = MODELS_DIR / version
+    m = joblib.load(d / "model.joblib")
+    m["calibrator"] = cal
+    joblib.dump(m, d / "model.joblib", compress=3)
+    meta = json.loads((d / "meta.json").read_text())
+    meta["calibration"] = stats
+    (d / "meta.json").write_text(json.dumps(meta, indent=2, ensure_ascii=False))
+    log(f"{version} kalibre edildi: {json.dumps(stats, ensure_ascii=False)}")
+    return stats
 
 
 # ------------------------------------------------------------------ eğitim
@@ -280,21 +334,27 @@ def train(log=print, seed=0):
     log(f"Model eğitimi {time.time() - t_feat:.0f} sn")
 
     log("Sentetik test setinde değerlendiriliyor")
-    test_m = evaluate(reader, synth_test)
+    cal_records = []
+    test_m = evaluate(reader, synth_test, records=cal_records)
     # Gerçek veri doğrulaması: eğitime girmemiş geri bildirimlerde yeni vs. eski model
     val_items = [(FEEDBACK_DIR / "images" / r["file"], r["true_plate"].replace(" ", "").upper(), None)
                  for r in feedback if is_validation(r["file"])]
     fb_m = prev_fb_m = None
     if len(val_items) >= 5:
         log(f"Gerçek doğrulama setinde ({len(val_items)} görüntü) yeni ve önceki model karşılaştırılıyor")
-        fb_m = evaluate(reader, val_items)
+        fb_m = evaluate(reader, val_items, records=cal_records)
         if prev_reader is not None:
             prev_fb_m = evaluate(prev_reader, val_items)
+
+    # Güven kalibrasyonu: test + gerçek doğrulama okumalarından öğrenilir
+    calibrator, cal_stats = fit_calibrator(cal_records)
+    reader.calibrator = calibrator
 
     version = _next_version()
     vdir = MODELS_DIR / version
     vdir.mkdir(parents=True)
-    joblib.dump({"char_clf": char_clf, "plate_clf": plate_clf, "scaler_c": sc_c, "scaler_p": sc_p},
+    joblib.dump({"char_clf": char_clf, "plate_clf": plate_clf, "scaler_c": sc_c, "scaler_p": sc_p,
+                 "calibrator": calibrator},
                 vdir / "model.joblib", compress=3)
 
     prev_meta = json.loads((MODELS_DIR / prev_version / "meta.json").read_text()) if prev_version else None
@@ -317,6 +377,7 @@ def train(log=print, seed=0):
         "synthetic_test": test_m,
         "feedback_validation": fb_m,
         "feedback_validation_prev_model": prev_fb_m,
+        "calibration": cal_stats,
         "promoted": bool(promote),
         "train_seconds": round(time.time() - t0, 1),
     }
@@ -331,4 +392,8 @@ def train(log=print, seed=0):
 
 
 if __name__ == "__main__":
-    train()
+    import sys
+    if len(sys.argv) > 1 and sys.argv[1] == "--calibrate":
+        calibrate_existing(sys.argv[2] if len(sys.argv) > 2 else None)
+    else:
+        train()
