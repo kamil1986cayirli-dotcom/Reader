@@ -1,5 +1,5 @@
 streamlit>=1.50
-opencv-python-headless>=4.9
+opencv-contrib-python-headless>=4.9
 scikit-learn>=1.5
 numpy>=1.26
 pandas>=2.1
