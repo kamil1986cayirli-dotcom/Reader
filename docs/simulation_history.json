@@ -1,0 +1,29 @@
+[
+  {
+    "round": 0,
+    "version": "v001",
+    "field_holdout_acc": 0.81,
+    "live_acc": null
+  },
+  {
+    "round": 1,
+    "version": "v002",
+    "field_holdout_acc": 0.9,
+    "live_acc": 0.85,
+    "synthetic_test_acc": 0.895
+  },
+  {
+    "round": 2,
+    "version": "v003",
+    "field_holdout_acc": 0.88,
+    "live_acc": 0.8666666666666667,
+    "synthetic_test_acc": 0.89
+  },
+  {
+    "round": 3,
+    "version": "v003",
+    "field_holdout_acc": 0.88,
+    "live_acc": 0.8833333333333333,
+    "synthetic_test_acc": 0.88
+  }
+]

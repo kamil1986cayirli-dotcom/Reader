@@ -7,10 +7,38 @@ import json
 import random
 from datetime import datetime
 
+import shutil
+from pathlib import Path
+
 import cv2
 import numpy as np
 import pandas as pd
 import streamlit as st
+
+
+def _restore_layout():
+    """Dosyalar GitHub'a klasörsüz (hepsi kökte) yüklendiyse klasör yapısını yeniden kurar."""
+    root = Path(__file__).resolve().parent
+    if (root / "plaka" / "config.py").exists() or not (root / "config.py").exists():
+        return
+    (root / "plaka").mkdir(exist_ok=True)
+    for f in ("__init__.py", "config.py", "pipeline.py", "synth.py", "train.py"):
+        if (root / f).exists():
+            shutil.copy(root / f, root / "plaka" / f)
+    (root / "plaka" / "__init__.py").touch()
+    (root / "fonts" / "field").mkdir(parents=True, exist_ok=True)
+    for f in list(root.glob("*.ttf")) + list(root.glob("*.otf")):
+        field = f.name.startswith(("Carlito", "GilliusADF"))
+        shutil.copy(f, root / "fonts" / ("field" if field else "") / f.name)
+    if (root / "model.joblib").exists() and not (root / "models" / "v001").exists():
+        (root / "models" / "v001").mkdir(parents=True)
+        shutil.copy(root / "model.joblib", root / "models" / "v001" / "model.joblib")
+        if (root / "meta.json").exists():
+            shutil.copy(root / "meta.json", root / "models" / "v001" / "meta.json")
+        (root / "models" / "current.txt").write_text("v001")
+
+
+_restore_layout()
 
 from plaka.config import AUTO_RETRAIN_EVERY, FEEDBACK_DIR, MODELS_DIR, SYNTH_DIR
 from plaka.pipeline import draw_result, draw_segments, format_plate, is_valid_plate
@@ -69,8 +97,10 @@ def run_training():
 
 # ------------------------------------------------------------------ ilk kurulum
 if not (SYNTH_DIR / "labels.csv").exists():
-    st.warning("Sentetik veri bulunamadı. Önce `python -m plaka.synth --n 1000` çalıştırın.")
-    st.stop()
+    # Repoya veri klasörü yüklenmediyse (ör. Streamlit Cloud) aynı veriyi otomatik üret
+    from plaka.synth import generate
+    with st.spinner("İlk açılış: 1000 sentetik plaka görüntüsü üretiliyor (yaklaşık 1 dk)..."):
+        generate(1000, seed=42)
 if current_version() is None:
     st.info("Henüz eğitilmiş model yok. İlk eğitim birkaç dakika sürer.")
     if st.button("İlk modeli eğit", type="primary"):

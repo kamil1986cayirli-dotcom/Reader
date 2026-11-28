@@ -1,0 +1,17 @@
+{
+  "version": "v001",
+  "trained_at": "2026-11-28T11:40:47",
+  "parent": null,
+  "n_synthetic_train": 800,
+  "n_feedback_total": 0,
+  "n_feedback_used": 0,
+  "n_char_samples": 18705,
+  "synthetic_test": {
+    "plate_acc": 0.91,
+    "char_acc": 0.91672218520986,
+    "n": 200
+  },
+  "feedback_in_sample": null,
+  "promoted": true,
+  "train_seconds": 569.6
+}
