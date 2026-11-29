@@ -1,11 +1,11 @@
 {
-  "version": "v010",
-  "trained_at": "2026-11-29T09:28:55",
-  "parent": "v008",
+  "version": "v012",
+  "trained_at": "2026-11-29T12:21:44",
+  "parent": "v010",
   "data": "gercek",
-  "n_char_samples": 23264,
-  "n_plate_samples": 12900,
-  "n_real_images": 1300,
+  "n_char_samples": 23775,
+  "n_plate_samples": 15807,
+  "n_real_images": 2269,
   "n_synth_support": 0,
   "n_feedback_total": 0,
   "n_feedback_used": 0,
@@ -15,40 +15,40 @@
     "n": 0
   },
   "promoted": true,
-  "train_seconds": 521.2,
+  "train_seconds": 787.5,
   "calibration": {
-    "n": 314,
-    "brier": 0.0062765969642834835,
+    "n": 551,
+    "brier": 0.01853769244311345,
     "bins": [
       {
         "aralik": "0-50",
-        "n": 6,
-        "ort_guven": 0.012088493553408896,
+        "n": 13,
+        "ort_guven": 0.019328026425876648,
         "gercek_dogruluk": 0.0
       },
       {
         "aralik": "70-90",
-        "n": 1,
-        "ort_guven": 0.8211890458371001,
-        "gercek_dogruluk": 1.0
+        "n": 5,
+        "ort_guven": 0.8546377413993511,
+        "gercek_dogruluk": 0.6
       },
       {
         "aralik": "90-100",
-        "n": 307,
-        "ort_guven": 0.9938414001754107,
-        "gercek_dogruluk": 0.993485342019544
+        "n": 533,
+        "ort_guven": 0.9802206117487727,
+        "gercek_dogruluk": 0.9831144465290806
       }
     ]
   },
   "real_test": {
     "esik": 70,
-    "referansli": 315,
-    "okuma_orani": 0.9778,
-    "okunanlarda_dogruluk": 0.9935,
-    "uctan_uca_dogruluk": 0.9714,
-    "ham_dogruluk_esiksiz": 0.9714,
+    "referansli": 551,
+    "okuma_orani": 0.9764,
+    "okunanlarda_dogruluk": 0.9796,
+    "uctan_uca_dogruluk": 0.9564,
+    "ham_dogruluk_esiksiz": 0.9564,
     "pts_okuyamadigi": 6,
     "pts_okuyamadigindan_okunan": 0
   },
-  "real_test_note": "v009 (ayni veri, %25 test ayrilmis) olcumu; v010 tum veriyle egitildi"
+  "real_test_note": "v011 (ayni veri, %25 test ayrilmis) olcumu; v012 tum veriyle egitildi"
 }

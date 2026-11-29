@@ -84,18 +84,40 @@ def _sample_feats(img, quad, plate, segs, rng, weight=1.0, n_neg=6, n_aug=1):
     return Xc, yc, Xp, yp
 
 
+def _chunk_files(f):
+    d = json.loads(Path(f).read_text())
+    return d["files"] if isinstance(d, dict) else d
+
+
+def _load_chunks(train_only=True):
+    """Parça dosyalarını yükler; train_only ise yalnızca güncel eğitim kümesindeki görüntülerin
+    örneklerini tutar (test görüntülerinin eğitime sızmasını önler)."""
+    keep = {r["file"] for r in load_index("train")} if train_only else None
+    Xc, yc, Xp, yp = [], [], [], []
+    for c in sorted(FEAT_DIR.glob("chunk_*.npz")):
+        a = np.load(c)
+        meta = json.loads(c.with_suffix(".json").read_text())
+        if keep is not None and isinstance(meta, dict):
+            mc = np.repeat([f in keep for f in meta["files"]], meta["nc"]).astype(bool)
+            mp = np.repeat([f in keep for f in meta["files"]], meta["np"]).astype(bool)
+            Xc.append(a["Xc"][mc]); yc.append(a["yc"][mc]); Xp.append(a["Xp"][mp]); yp.append(a["yp"][mp])
+        else:
+            Xc.append(a["Xc"]); yc.append(a["yc"]); Xp.append(a["Xp"]); yp.append(a["yp"])
+    return np.concatenate(Xc), np.concatenate(yc), np.concatenate(Xp), np.concatenate(yp)
+
+
 def extract_features(limit=1500, log=print):
     """Hizalanmış ve uyumlu eğitim kayıtlarından özellik çıkarır; parça dosyalarına yazar."""
     FEAT_DIR.mkdir(parents=True, exist_ok=True)
     done = set()
     for f in FEAT_DIR.glob("chunk_*.json"):
-        done |= set(json.loads(f.read_text()))
+        done |= set(_chunk_files(f))
     al = [d for d in load_align().values() if d["status"] == "uyumlu" and d["file"] not in done][:limit]
     if not al:
         log("Çıkarılacak yeni kayıt yok.")
         return 0
     rng = random.Random(len(done))
-    Xc, yc, Xp, yp, files = [], [], [], [], []
+    Xc, yc, Xp, yp, files, nc, npl = [], [], [], [], [], [], []
     t0 = time.time()
     for k, d in enumerate(al):
         img = cv2.imread(d["file"])
@@ -106,13 +128,13 @@ def extract_features(limit=1500, log=print):
         gray = cv2.cvtColor(warp_plate(img, quad), cv2.COLOR_BGR2GRAY)
         segs = _segs_from_boxes(gray, d["segs"])
         a, b, c, e = _sample_feats(img, quad, d["plate"], segs, rng)
-        Xc += a; yc += b; Xp += c; yp += e; files.append(d["file"])
+        Xc += a; yc += b; Xp += c; yp += e; files.append(d["file"]); nc.append(len(b)); npl.append(len(e))
         if (k + 1) % 200 == 0:
             log(f"{k + 1}/{len(al)} ({(time.time() - t0) / (k + 1):.2f} sn/görüntü)")
     n = len(list(FEAT_DIR.glob("chunk_*.npz")))
     np.savez_compressed(FEAT_DIR / f"chunk_{n:04d}.npz", Xc=np.array(Xc, np.float32), yc=np.array(yc),
                         Xp=np.array(Xp, np.float32), yp=np.array(yp))
-    (FEAT_DIR / f"chunk_{n:04d}.json").write_text(json.dumps(files))
+    (FEAT_DIR / f"chunk_{n:04d}.json").write_text(json.dumps({"files": files, "nc": nc, "np": npl}))
     left = sum(d["status"] == "uyumlu" for d in load_align().values()) - len(done) - len(files)
     log(f"Parça {n}: {len(files)} görüntü, {len(yc)} karakter, {len(yp)} plaka örneği. Kalan: {left}")
     return left
@@ -151,9 +173,7 @@ def fit(cap_char=700, cap_plate=9000, log=print):
     chunks = sorted(FEAT_DIR.glob("chunk_*.npz"))
     if not chunks:
         raise RuntimeError("Önce özellik çıkarın: python -m plaka.train_real features")
-    z = [np.load(c) for c in chunks]
-    Xc = np.concatenate([a["Xc"] for a in z]); yc = np.concatenate([a["yc"] for a in z])
-    Xp = np.concatenate([a["Xp"] for a in z]); yp = np.concatenate([a["yp"] for a in z])
+    Xc, yc, Xp, yp = _load_chunks()
     rng = np.random.default_rng(0)
     # operatör doğrulamaları (arayüzden) daha yüksek ağırlıkla eklenir
     fb_c, fb_p = _feedback_feats(log)
@@ -163,7 +183,8 @@ def fit(cap_char=700, cap_plate=9000, log=print):
     Xp, yp = _cap(Xp, yp, cap_plate, rng)
     if fb_p:
         Xp = np.vstack([Xp, np.array(fb_p[0], np.float32)]); yp = np.concatenate([yp, fb_p[1]])
-    n_real_imgs = int(sum(len(json.loads(c.with_suffix('.json').read_text())) for c in chunks))
+    _tr = {r["file"] for r in load_index("train")}
+    n_real_imgs = int(sum(sum(f in _tr for f in _chunk_files(c.with_suffix('.json'))) for c in chunks))
     missing = sorted(set(CLS2IDX.values()) - set(np.unique(yc).tolist()))
     log(f"Gerçek karakter örneği: {len(yc)} ({len(np.unique(yc))} sınıf) | Gerçek plaka örneği: {len(yp)}")
     if missing:

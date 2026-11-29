@@ -36,17 +36,18 @@ def square_candidates(img):
     gray = cv2.cvtColor(small, cv2.COLOR_BGR2GRAY) if small.ndim == 3 else small
     gray = cv2.createCLAHE(2.0, (8, 8)).apply(gray)
     out = []
-    # 1) parlak, dolu dikdörtgen bölgeler: beyaz plaka zemini (koyu araç üstünde)
-    for t in (130, 170, 200):
-        _, th = cv2.threshold(gray, t, 255, cv2.THRESH_BINARY)
-        th = cv2.morphologyEx(th, cv2.MORPH_CLOSE, cv2.getStructuringElement(cv2.MORPH_RECT, (7, 7)))
+    # 1) parlak, dolu dikdörtgen bölgeler: beyaz plaka zemini. Çok seviyeli eşik; küçük kapama,
+    #    böylece koyu plaka çerçevesi plakayı açık renkli tampondan ayırır.
+    for t in range(100, 231, 15):
+        th = (gray > t).astype(np.uint8) * 255
+        th = cv2.morphologyEx(th, cv2.MORPH_CLOSE, cv2.getStructuringElement(cv2.MORPH_RECT, (3, 3)))
         cnts, _ = cv2.findContours(th, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_SIMPLE)
         for c in cnts:
             a = cv2.contourArea(c)
-            if a < 400:
+            if a < 350:
                 continue
             rect = cv2.minAreaRect(c)
-            if not _sq_ok(rect, W, H) or a < 0.75 * rect[1][0] * rect[1][1]:
+            if not _sq_ok(rect, W, H) or rect[1][0] < 16 or rect[1][1] < 16 or a < 0.72 * rect[1][0] * rect[1][1]:
                 continue
             box = order_quad(cv2.boxPoints(rect)) / scale
             cxy = box.mean(0)

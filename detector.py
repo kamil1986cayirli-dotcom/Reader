@@ -169,7 +169,9 @@ def candidate_quads(img, det, top=4, hits=None):
 
 
 # ---------------------------------------------------------------- eğitim
-MAX_EASY_NEG = 45000
+MAX_EASY_NEG = 36000
+MAX_TOTAL_NEG = 46000
+MAX_POS = 10000
 
 def _fit_svm(P, N, C=0.01):
     from sklearn.svm import LinearSVC
@@ -206,6 +208,8 @@ def train(rows, rounds=2, procs=2, log=print):
     P = np.asarray([f for a, _ in res for f in a], np.float32)
     N = np.asarray([f for _, b in res for f in b], np.float32)
     del res
+    if len(P) > MAX_POS:
+        P = P[np.random.default_rng(1).choice(len(P), MAX_POS, replace=False)]
     if len(N) > MAX_EASY_NEG:  # bellek sınırı: rastgele kolay negatiflerden örnekle, zor negatiflerin hepsi kalır
         N = N[np.random.default_rng(0).choice(len(N), MAX_EASY_NEG, replace=False)]
     log(f"Dedektör: {len(P)} pozitif, {len(N)} negatif pencere")
@@ -217,7 +221,11 @@ def train(rows, rounds=2, procs=2, log=print):
         acc = np.mean([ok for _, ok in mined])
         log(f"  tur {k + 1}: eğitim kümesinde ilk tespit doğru %{acc * 100:.1f}; {len(hard)} zor negatif eklendi")
         if hard:
-            N = np.vstack([N, np.asarray(hard, np.float32)])
+            H = np.asarray(hard, np.float32)
+            keep = max(0, MAX_TOTAL_NEG - len(H))
+            if len(N) > keep:  # bellek sınırı: yeni zor negatiflerin hepsi kalır, eskilerden örneklenir
+                N = N[np.random.default_rng(k + 1).choice(len(N), keep, replace=False)]
+            N = np.vstack([N, H])
         del mined, hard
         w, b = _fit_svm(P, N)
     return {"w": w, "b": b, "win": WIN}

@@ -656,6 +656,10 @@ class PlateReader:
             qs = [np.float32([[x - w * a, y - h * b], [x + w * (1 + a), y - h * b],
                               [x + w * (1 + a), y + h * (1 + b)], [x - w * a, y + h * (1 + b)]])
                   for a in (0.05, 0.12) for b in (0.08, 0.18)]
+            # PTS kutusu plakanın yalnızca bir kısmını da gösterebilir: yakındaki kare adaylarını da ekle
+            cx, cy = x + w / 2, y + h / 2
+            qs += [q for q in square_candidates(img)
+                   if abs(q.mean(0)[0] - cx) < 1.2 * w and abs(q.mean(0)[1] - cy) < 1.5 * h]
         else:
             qs = square_candidates(img)
         out = []
@@ -700,7 +704,7 @@ class PlateReader:
                 if b["score"] - h["score"] > SUPERSET_MARGIN:
                     break
                 if (len(h["text"]) > len(b["text"]) and _is_subsequence(b["text"], h["text"])
-                        and min(h["conf"]) >= 0.5):
+                        and min(h["conf"]) >= 0.5 and not b.get("square")):
                     b = h
                     break
             second = next((h["score"] for h in cands if h["text"] != b["text"]), b["score"] - 5.0)
