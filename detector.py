@@ -169,9 +169,11 @@ def candidate_quads(img, det, top=4, hits=None):
 
 
 # ---------------------------------------------------------------- eğitim
+MAX_EASY_NEG = 45000
+
 def _fit_svm(P, N, C=0.01):
     from sklearn.svm import LinearSVC
-    X = np.vstack([P, N]).astype(np.float32)
+    X = np.vstack([P, N]).astype(np.float32, copy=False)
     y = np.r_[np.ones(len(P)), np.zeros(len(N))]
     clf = LinearSVC(C=C, class_weight={1: 3.0, 0: 1.0}, max_iter=20000).fit(X, y)
     return clf.coef_.ravel().astype(np.float32), float(clf.intercept_[0])
@@ -201,8 +203,11 @@ def train(rows, rounds=2, procs=2, log=print):
     items = [(r["file"], json.loads(r["bbox"])) for r in rows if r.get("bbox")]
     with Pool(procs) as p:
         res = p.starmap(sample_image, [(f, bb, i) for i, (f, bb) in enumerate(items)], chunksize=8)
-    P = [f for a, _ in res for f in a]
-    N = [f for _, b in res for f in b]
+    P = np.asarray([f for a, _ in res for f in a], np.float32)
+    N = np.asarray([f for _, b in res for f in b], np.float32)
+    del res
+    if len(N) > MAX_EASY_NEG:  # bellek sınırı: rastgele kolay negatiflerden örnekle, zor negatiflerin hepsi kalır
+        N = N[np.random.default_rng(0).choice(len(N), MAX_EASY_NEG, replace=False)]
     log(f"Dedektör: {len(P)} pozitif, {len(N)} negatif pencere")
     w, b = _fit_svm(P, N)
     for k in range(rounds):
@@ -211,6 +216,8 @@ def train(rows, rounds=2, procs=2, log=print):
         hard = [f for m, _ in mined for f in m]
         acc = np.mean([ok for _, ok in mined])
         log(f"  tur {k + 1}: eğitim kümesinde ilk tespit doğru %{acc * 100:.1f}; {len(hard)} zor negatif eklendi")
-        N += hard
+        if hard:
+            N = np.vstack([N, np.asarray(hard, np.float32)])
+        del mined, hard
         w, b = _fit_svm(P, N)
     return {"w": w, "b": b, "win": WIN}
