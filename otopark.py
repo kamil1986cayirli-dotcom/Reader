@@ -137,7 +137,7 @@ class Kayitlar:
             hgs_referans TEXT, sonuc TEXT, aciklama TEXT, dosya TEXT, olusturma TEXT);
         CREATE TABLE IF NOT EXISTS ayar (anahtar TEXT PRIMARY KEY, deger TEXT);
         """)
-        for kolon in ("hgs_istek", "hgs_cevap"):  # önceki sürümle oluşmuş veritabanları için
+        for kolon in ("hgs_istek", "hgs_cevap", "arac_tipi", "arac_tipi_tahmin", "arac_tipi_kaynak"):  # önceki sürümle oluşmuş veritabanları için
             try:
                 self.db.execute(f"ALTER TABLE cikis ADD COLUMN {kolon} TEXT")
             except sqlite3.OperationalError:
@@ -182,6 +182,15 @@ class Kayitlar:
         if k.get("sonuc") == "ODENDI" and k.get("giris_id"):
             self.db.execute("UPDATE giris SET durum='KAPALI' WHERE id=?", (k["giris_id"],))
         self.db.commit()
+
+    def arac_tipi_yaz(self, plaka, dosya, tip, tahmin, kaynak):
+        """Bu çıkış görüntüsüne ait en son çıkış kaydına araç tipini yazar."""
+        r = self.db.execute("SELECT id FROM cikis WHERE plaka=? AND dosya=? ORDER BY id DESC LIMIT 1",
+                            (plaka, dosya)).fetchone()
+        if r:
+            self.db.execute("UPDATE cikis SET arac_tipi=?, arac_tipi_tahmin=?, arac_tipi_kaynak=? WHERE id=?",
+                            (tip, tahmin, kaynak, r["id"]))
+            self.db.commit()
 
     def son_cikis(self, islem_no):
         return self.db.execute("SELECT * FROM cikis WHERE islem_no=? ORDER BY id DESC LIMIT 1", (islem_no,)).fetchone()

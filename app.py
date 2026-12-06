@@ -46,7 +46,7 @@ def _restore_layout():
     if not (root / "config.py").exists():
         return
     (root / "plaka").mkdir(exist_ok=True)
-    for f in ("__init__.py", "config.py", "pipeline.py", "synth.py", "train.py", "realistic.py", "realdata.py", "batch.py", "train_real.py", "detector.py", "loc_eval.py", "square.py", "otopark.py"):
+    for f in ("__init__.py", "config.py", "pipeline.py", "synth.py", "train.py", "realistic.py", "realdata.py", "batch.py", "train_real.py", "detector.py", "loc_eval.py", "square.py", "otopark.py", "arac_tipi.py"):
         if (root / f).exists():
             shutil.copy(root / f, root / "plaka" / f)
     (root / "plaka" / "__init__.py").touch()
@@ -62,6 +62,8 @@ _restore_layout()
 from plaka.config import AUTO_RETRAIN_EVERY, FEEDBACK_DIR, MODELS_DIR, SYNTH_DIR  # noqa: E402
 from plaka.pipeline import draw_result, draw_segments, format_plate, is_valid_plate, fuse_decision  # noqa: E402
 from plaka.realdata import parse_name  # noqa: E402
+from plaka.arac_tipi import (ARAC_TIPLERI, GUVEN_ESIGI, AracTipiTahminci, egit as arac_tipi_egit,  # noqa: E402
+                             etiket_kaydet as arac_tipi_etiket_kaydet, plaka_kutusu)
 from plaka.otopark import (DILIM_ADLARI, ILCE_GRUP, OTOPARK_DILIMLERI, TARIFE_DONEMI, TARIFE_NOTU,  # noqa: E402
                            HGSHatasi, HGSSimulasyon, Kayitlar, islem_no_uret, kamera_zamani, sure_yazi,
                            ucret_hesapla)
@@ -148,6 +150,14 @@ table.fis td:first-child {color: #6b7280; width: 40%;}
 def get_reader(version):
     reader, _ = load_reader(version)
     return reader
+
+
+@st.cache_resource
+def get_arac_tahminci():
+    return AracTipiTahminci(MODELS_DIR / "arac_tipi.joblib")
+
+
+ARAC_ETIKET_DIR = FEEDBACK_DIR.parent / "arac_tipi"
 
 
 @st.cache_resource
@@ -305,7 +315,36 @@ def oku_ve_dogrula(name, data, pts_elle=""):
     pts = (meta["plate"] or pts_elle or "").replace(" ", "").upper()
     final, src, _ = fuse_decision(res, cands, pts)
     return {"key": key, "img": img, "res": res, "pts": pts, "model": res.plate or "", "nihai": final,
-            "dogrulandi": src == "ortak", "kamera_zamani": kamera_zamani(meta["time"])}
+            "dogrulandi": src == "ortak", "kamera_zamani": kamera_zamani(meta["time"]),
+            "kutu": plaka_kutusu(meta["bbox"], res.quad)}
+
+
+def arac_tipi_alani(o, plaka, dosya):
+    """Çıkış ekranındaki araç tipi: model tahmini gösterilir, operatör onaylar veya düzeltir."""
+    tahminci = get_arac_tahminci()
+    tahmin, guven = tahminci.tahmin(o["img"], o["kutu"])
+    kayitli = st.session_state.setdefault("_arac_tipi", {}).get(o["key"])
+    st.markdown('<div class="sec-title">Araç tipi</div>', unsafe_allow_html=True)
+    varsayilan = kayitli or (tahmin if tahmin and guven >= GUVEN_ESIGI else None)
+    c1, c2 = st.columns([3, 1], vertical_alignment="bottom")
+    secim = c1.selectbox("Araç tipi", ARAC_TIPLERI, label_visibility="collapsed", placeholder="Araç tipini seçin",
+                         index=ARAC_TIPLERI.index(varsayilan) if varsayilan else None, key=f"tip_{o['key']}")
+    if c2.button("Kaydet", key=f"tipk_{o['key']}", disabled=secim is None or secim == kayitli, width="stretch"):
+        kaynak = "onay" if secim == tahmin else ("duzeltme" if tahmin else "operator")
+        kayit.arac_tipi_yaz(plaka, dosya, secim, tahmin, kaynak)
+        arac_tipi_etiket_kaydet(ARAC_ETIKET_DIR, o["key"], o["img"], o["kutu"], secim, tahmin)
+        st.session_state["_arac_tipi"][o["key"]] = secim
+        st.rerun()
+    if kayitli:
+        not_ = "model tahminiyle aynı" if kayitli == tahmin else (f"model {tahmin} demişti, düzeltildi" if tahmin else
+                                                                    "operatör seçimi")
+        st.caption(f"Kaydedildi: {kayitli} ({not_})")
+    elif tahmin and guven >= GUVEN_ESIGI:
+        st.caption(f"Görüntüden tahmin: {tahmin} · güven %{guven * 100:.0f}. Yanlışsa düzeltip kaydedin.")
+    elif tahmin:
+        st.caption(f"Tahmin belirsiz ({tahmin}, %{guven * 100:.0f}). Lütfen araç tipini seçin.")
+    else:
+        st.caption("Araç tipi modeli henüz eğitilmedi. Seçimleriniz modeli eğitmek için kaydedilir.")
 
 
 def islem_zamani(tur, okuma):
@@ -511,6 +550,8 @@ def sayfa_cikis():
         with sag:
             st.markdown(plate_html(plaka) + adimlar_html(adim), unsafe_allow_html=True)
             pts_eksik_girdisi(o, "c")
+            if o["dogrulandi"] or o["model"]:
+                arac_tipi_alani(o, plaka, f.name)
             if fis:
                 st.markdown(fis_html(fis), unsafe_allow_html=True)
             if sonuc[0] == "bad" and giris is not None and adim[3][1] == "bad":
@@ -559,6 +600,7 @@ def sayfa_hareketler():
     else:
         rows = [{"Çıkış zamanı": (c["cikis_zamani"] or "").replace("T", " "), "Plaka": format_plate(c["plaka"]),
                  "Kalma süresi": sure_yazi(c["sure_dk"]) if c["sure_dk"] is not None else "",
+                 "Araç tipi": c.get("arac_tipi") or "",
                  "Tutar (TL)": c["tutar"], "Sonuç": "HGS ile ödendi" if c["sonuc"] == "ODENDI" else "Gişe",
                  "Açıklama": c["aciklama"] or ""} for c in cik]
     if rows:
@@ -649,6 +691,26 @@ def model_ozeti():
             st.rerun()
         st.caption(f"Güven puanı: {HIGH}-100 otomatik kabul · {MID}-{HIGH - 1} kontrol önerilir · "
                    f"0-{MID - 1} operatör kontrolü.")
+    with st.container(border=True):
+        st.markdown("##### Araç tipi modeli")
+        tahminci = get_arac_tahminci()
+        sayi = 0
+        if (ARAC_ETIKET_DIR / "etiketler.jsonl").exists():
+            sayi = len({json.loads(x)["kesit"] for x in (ARAC_ETIKET_DIR / "etiketler.jsonl").read_text().splitlines()
+                        if x.strip()})
+        if tahminci.hazir:
+            b = tahminci.bilgi
+            st.caption(f"Devrede · {b['etiket']} etiketle eğitildi ({b['egitim'][:10]}) · çapraz doğrulama "
+                       f"doğruluğu %{b['dogruluk'] * 100:.0f} (en sık tip oranı %{b['taban'] * 100:.0f})")
+        else:
+            st.caption("Henüz devrede değil. Model, çıkış ekranında operatörün onayladığı araç tipleriyle eğitilir.")
+        st.caption(f"Toplanan etiket: {sayi}")
+        if st.button("Araç tipi modelini eğit", disabled=sayi == 0):
+            with st.spinner("Eğitiliyor..."):
+                r = arac_tipi_egit(ARAC_ETIKET_DIR, MODELS_DIR / "arac_tipi.joblib")
+            get_arac_tahminci.clear()
+            (st.success if r["devrede"] else st.warning)(
+                "Model devreye alındı." if r["devrede"] else r.get("neden", "Devreye alınmadı."))
 
 
 # ------------------------------------------------------------------ 1) Okuma

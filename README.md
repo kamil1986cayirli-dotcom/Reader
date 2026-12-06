@@ -34,10 +34,16 @@ tarife ve test seçenekleri yalnızca Ayarlar sayfasından değiştirilir.
 | Bölüm | Sayfa | İçerik |
 |---|---|---|
 | Otopark | Araç Girişi | Giriş görüntüsü okunur. PTS ve model aynı okursa giriş kaydı otomatik açılır; farklıysa operatör plakayı teyit edip girişi açar. |
-| Otopark | Araç Çıkışı | Çıkış görüntüsü doğrulanır, giriş kaydıyla eşleştirilir, ücret hesaplanır ve HGS'den tahsil edilir. Sonuç ekranın üstünde tek satırda görünür: "Ödeme alındı" veya "Gişeye yönlendirildi". |
+| Otopark | Araç Çıkışı | Araç tipi (otomobil, SUV, hafif ticari/kamyonet, kamyon, minibüs/otobüs, motosiklet) görüntüden tahmin edilir; operatör onaylar veya düzeltir, her kayıt araç tipi modelini eğitmek için saklanır. Çıkış görüntüsü doğrulanır, giriş kaydıyla eşleştirilir, ücret hesaplanır ve HGS'den tahsil edilir. Sonuç ekranın üstünde tek satırda görünür: "Ödeme alındı" veya "Gişeye yönlendirildi". |
 | Otopark | Hareketler | İçerideki araç, otomatik çıkış oranı, gişeye yönlenen araç ve HGS tahsilat toplamı; giriş ve çıkış listeleri. |
 | Plaka Modeli | Tekil Okuma, Toplu Test, Doğrulama Kayıtları, Model Durumu | Modelin okuma, ölçüm, etiketleme ve sürüm yönetimi ekranları. |
 | Yönetim | Ayarlar | Otopark ilçesi ve tipi, ücretsiz süre, tarife tablosu, test ayarları (HGS yanıtı, giriş/çıkış zamanı) ve kayıtların temizlenmesi. |
+
+Araç tipi modeli (`arac_tipi.py`, `models/arac_tipi.joblib`) plakanın çevresindeki araç ön yüzünden
+HOG özellikleriyle tahmin yapar. İlk sürüm 96 gerçek PTS görüntüsüyle eğitilmiştir ve yalnızca otomobil /
+SUV ayrımı yapar; güveni %80'in altındaki tahminler gösterilmez, tip operatörden istenir. Model Durumu
+sayfasından toplanan etiketlerle yeniden eğitilir ve en sık görülen tipi söylemekten anlamlı şekilde iyi
+değilse devreye alınmaz.
 
 HGS entegrasyonu şu an `otopark.py` içindeki `HGSSimulasyon` sınıfıyla taklit edilir. Canlı geçişte
 aynı `tahsil_et(plaka, tutar, islem_no, otopark_kodu)` imzasını uygulayan bir istemci yazılması yeterlidir.
