@@ -30,9 +30,17 @@ python -m plaka.train              # ilk model
 
 | Sekme | İçerik |
 |---|---|
-| 📷 Plaka Oku | Fotoğraf yükle (çoklu seçim olur) → plaka, güven oranı, düzeltilmiş plaka ve karakter kutuları, alternatif okumalar. **✅ True / ❌ False** ile işaretle; False'ta doğrusunu alternatiflerden seç veya elle yaz. "Sentetik test görüntüsüyle dene" butonu gerçek fotoğraf olmadan denemek içindir. |
-| 🗂️ Geri Bildirimler | Tüm etiketler, model versiyonu bazında **canlı doğruluk** (modelin o fotoğrafı görmeden yaptığı okumalar, yani gerçek saha başarısı). |
-| 📈 Model Gelişimi | Versiyon geçmişi, doğruluk grafiği, eski versiyona geri dönüş (rollback). |
+| Giriş | Giriş kamerası görüntüsü okunur. PTS ve model aynı plakayı okursa giriş kaydı otomatik açılır; farklıysa kayıt operatör onayına düşer. Giriş zamanı dosya adındaki kamera zamanından, o anki saatten veya elle alınır. |
+| Çıkış ve HGS | Çıkış görüntüsü okunur ve doğrulanır, açık giriş kaydıyla eşleştirilir, kalma süresi ve ücret İSPARK 2026 tarifesinden (ilçe grubu ve otopark tipine göre) hesaplanır, HGS'ye tahsilat isteği gönderilir. Ödeme alınınca bariyer açılır ve çıkış fişi oluşur. Doğrulanamayan okuma, giriş kaydı olmayan araç veya HGS reddi gişeye yönlendirilir. |
+| Hareketler | Giriş ve çıkış kayıtları, otomatik çıkış oranı ve HGS tahsilat toplamı. |
+| Plaka Okuma | Tekil okuma, güven puanı, karakter bazında güven ve doğrulama (Doğru / Yanlış). |
+| Toplu Test | Çok sayıda görüntüde okuma ve doğruluk ölçümü, Excel çıktısı. |
+| Doğrulama Kayıtları / Model Performansı | Etiketler, sürüm geçmişi, geri dönüş. |
+
+HGS entegrasyonu şu an `otopark.py` içindeki `HGSSimulasyon` sınıfıyla taklit edilir. Canlı geçişte
+aynı `tahsil_et(plaka, tutar, islem_no, otopark_kodu)` imzasını uygulayan bir istemci yazılması yeterlidir.
+İşlem numarası giriş kaydından türetildiği için tekrar denemelerde HGS tarafında mükerrer çekim oluşmaz.
+Tarife, basında yayımlanan 1 Ocak 2026 tablosudur; canlı kullanım öncesinde resmi tarifeyle teyit edilmelidir.
 
 Yan panelde aktif model, birikmiş etiket sayısı, "her 10 etikette otomatik eğit" anahtarı ve
 "Modeli şimdi yeniden eğit" butonu bulunur.

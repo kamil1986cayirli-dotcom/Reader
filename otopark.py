@@ -1,0 +1,179 @@
+"""Otopark giriş / çıkış kayıtları, İSPARK tarifesi ve HGS tahsilat arayüzü.
+
+Çıkışta otomatik tahsilat kuralı:
+  1) Çıkış plakası PTS ve model tarafından aynı okunmuş olmalı (doğrulanmış okuma).
+  2) Bu plakaya ait açık bir giriş kaydı bulunmalı.
+  3) Ücret tarifeden hesaplanır, HGS'ye tek bir işlem numarasıyla tahsilat isteği gider.
+Bu koşullardan biri sağlanmazsa araç gişeye yönlendirilir.
+
+HGS tarafı şimdilik HGSSimulasyon sınıfıyla taklit ediliyor. Canlı entegrasyonda aynı
+arayüzü (tahsil_et) uygulayan bir istemci yazılıp devreye alınması yeterli.
+"""
+import hashlib
+import math
+import sqlite3
+import time
+import uuid
+from datetime import datetime
+from pathlib import Path
+
+# ------------------------------------------------------------------ tarife
+# Kaynak: basında yayımlanan İSPARK 2026 tarifesi (1 Ocak 2026'dan itibaren geçerli).
+# Canlıya almadan önce İSPARK'ın resmi tarife tablosuyla teyit edilmeli.
+TARIFE_DONEMI = "1 Ocak 2026"
+TARIFE_NOTU = ("Basında yayımlanan 1 Ocak 2026 tarifesi kullanılmıştır; "
+               "canlı kullanım öncesinde resmi tarifeyle teyit edilmelidir.")
+
+# Kapalı ve açık otoparklar, (üst sınır saat, G1, G2, G3, G4) TL
+OTOPARK_DILIMLERI = [
+    (1, 200, 140, 110, 80),
+    (2, 240, 180, 140, 90),
+    (4, 300, 230, 170, 110),
+    (8, 380, 280, 220, 140),
+    (12, 450, 370, 260, 210),
+    (24, 550, 450, 370, 260),
+]
+DILIM_ADLARI = ["0-1 saat", "1-2 saat", "2-4 saat", "4-8 saat", "8-12 saat", "12-24 saat"]
+
+ILCE_GRUPLARI = {
+    1: ["Fatih (Tarihi Yarımada)", "Kadıköy (Rıhtım)"],
+    2: ["Beşiktaş", "Beyoğlu", "Şişli", "Üsküdar"],
+    3: ["Ataşehir", "Bakırköy", "Bahçelievler", "Bayrampaşa", "Beykoz", "Eyüpsultan", "Güngören", "Kağıthane",
+        "Kartal", "Maltepe", "Pendik", "Sarıyer", "Tuzla", "Ümraniye", "Zeytinburnu"],
+    4: ["Adalar", "Arnavutköy", "Avcılar", "Bağcılar", "Başakşehir", "Beylikdüzü", "Büyükçekmece", "Çatalca",
+        "Çekmeköy", "Esenler", "Esenyurt", "Gaziosmanpaşa", "Küçükçekmece", "Sancaktepe", "Silivri", "Sultanbeyli",
+        "Sultangazi", "Şile"],
+}
+ILCE_GRUP = {ilce: g for g, ilceler in ILCE_GRUPLARI.items() for ilce in ilceler}
+
+
+def ucret_hesapla(dakika, grup, ucretsiz_dk=0):
+    """Kalma süresine göre otopark ücreti. 24 saati aşan her tam gün için günlük (12-24 saat) ücret,
+    kalan süre için ilgili dilim uygulanır. Dönüş: (tutar, açıklama satırları)."""
+    if ucretsiz_dk and dakika <= ucretsiz_dk:
+        return 0, [f"{ucretsiz_dk} dakikalık ücretsiz süre içinde"]
+    gun, kalan = divmod(int(math.ceil(dakika)), 24 * 60)
+    gunluk = OTOPARK_DILIMLERI[-1][grup]
+    tutar, satirlar = 0, []
+    if gun:
+        tutar += gun * gunluk
+        satirlar.append(f"{gun} gün x {gunluk} TL (12-24 saat dilimi)")
+    if kalan or not gun:
+        saat = kalan / 60
+        for i, dilim in enumerate(OTOPARK_DILIMLERI):
+            if saat <= dilim[0]:
+                tutar += dilim[grup]
+                satirlar.append(f"{DILIM_ADLARI[i]} dilimi: {dilim[grup]} TL")
+                break
+    return tutar, satirlar
+
+
+def sure_yazi(dakika):
+    dakika = int(round(dakika))
+    g, kalan = divmod(dakika, 24 * 60)
+    s, d = divmod(kalan, 60)
+    parca = ([f"{g} gün"] if g else []) + ([f"{s} sa"] if s else []) + [f"{d} dk"]
+    return " ".join(parca)
+
+
+def kamera_zamani(ptszaman):
+    """PTS dosya adındaki GGAAYYYYSSDDSS alanını datetime'a çevirir, yoksa None."""
+    try:
+        return datetime.strptime(ptszaman, "%d%m%Y%H%M%S")
+    except (TypeError, ValueError):
+        return None
+
+
+# ------------------------------------------------------------------ HGS
+class HGSHatasi(Exception):
+    pass
+
+
+class HGSSimulasyon:
+    """HGS tahsilat servisinin taklidi. Canlı istemci de aynı imzayla tahsil_et() sunmalı.
+    senaryo: 'basarili' | 'bakiye_yetersiz' | 'etiket_yok' | 'zaman_asimi'"""
+
+    def __init__(self, senaryo="basarili", gecikme=0.8):
+        self.senaryo = senaryo
+        self.gecikme = gecikme
+
+    def tahsil_et(self, plaka, tutar, islem_no, otopark_kodu):
+        time.sleep(self.gecikme)
+        if self.senaryo == "zaman_asimi":
+            raise HGSHatasi("HGS servisi 10 sn içinde yanıt vermedi")
+        cevap = {"islem_no": islem_no, "plaka": plaka, "tutar": tutar, "otopark_kodu": otopark_kodu,
+                 "zaman": datetime.now().isoformat(timespec="seconds")}
+        if self.senaryo == "etiket_yok":
+            cevap.update(durum="RED", kod="E101", mesaj="Plakaya tanımlı aktif HGS etiketi bulunamadı")
+        elif self.senaryo == "bakiye_yetersiz":
+            cevap.update(durum="RED", kod="E201", mesaj="HGS hesabında yeterli bakiye yok")
+        else:
+            cevap.update(durum="ONAY", kod="0000", mesaj="Tahsilat başarılı",
+                         hgs_referans="HGS" + uuid.uuid4().hex[:10].upper())
+        return cevap
+
+
+def islem_no_uret(giris_id, plaka):
+    """Aynı giriş için her denemede aynı numara: HGS tarafında mükerrer çekimi engeller."""
+    return "ISP-" + hashlib.sha1(f"{giris_id}|{plaka}".encode()).hexdigest()[:12].upper()
+
+
+# ------------------------------------------------------------------ kayıtlar
+class Kayitlar:
+    def __init__(self, yol: Path):
+        yol.parent.mkdir(parents=True, exist_ok=True)
+        self.db = sqlite3.connect(str(yol), check_same_thread=False)
+        self.db.row_factory = sqlite3.Row
+        self.db.executescript("""
+        CREATE TABLE IF NOT EXISTS giris (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            plaka TEXT NOT NULL, giris_zamani TEXT NOT NULL, pts_plaka TEXT, model_plaka TEXT,
+            dogrulama TEXT, dosya TEXT, durum TEXT NOT NULL DEFAULT 'ACIK', olusturma TEXT);
+        CREATE TABLE IF NOT EXISTS cikis (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            giris_id INTEGER, plaka TEXT, pts_plaka TEXT, model_plaka TEXT, cikis_zamani TEXT,
+            sure_dk REAL, tutar REAL, grup INTEGER, otopark TEXT, islem_no TEXT, hgs_durum TEXT,
+            hgs_referans TEXT, sonuc TEXT, aciklama TEXT, dosya TEXT, olusturma TEXT);
+        """)
+        self.db.commit()
+
+    def giris_ekle(self, plaka, zaman, pts, model, dogrulama, dosya):
+        acik = self.acik_giris(plaka)
+        if acik:
+            return acik["id"], False
+        cur = self.db.execute(
+            "INSERT INTO giris (plaka, giris_zamani, pts_plaka, model_plaka, dogrulama, dosya, olusturma) "
+            "VALUES (?,?,?,?,?,?,?)",
+            (plaka, zaman.isoformat(timespec="seconds"), pts, model, dogrulama, dosya,
+             datetime.now().isoformat(timespec="seconds")))
+        self.db.commit()
+        return cur.lastrowid, True
+
+    def acik_giris(self, plaka):
+        return self.db.execute("SELECT * FROM giris WHERE plaka=? AND durum='ACIK' ORDER BY id DESC LIMIT 1",
+                               (plaka,)).fetchone()
+
+    def giris_getir(self, giris_id):
+        return self.db.execute("SELECT * FROM giris WHERE id=?", (giris_id,)).fetchone()
+
+    def cikis_ekle(self, **k):
+        k.setdefault("olusturma", datetime.now().isoformat(timespec="seconds"))
+        alanlar = ",".join(k)
+        self.db.execute(f"INSERT INTO cikis ({alanlar}) VALUES ({','.join('?' * len(k))})", tuple(k.values()))
+        if k.get("sonuc") == "ODENDI" and k.get("giris_id"):
+            self.db.execute("UPDATE giris SET durum='KAPALI' WHERE id=?", (k["giris_id"],))
+        self.db.commit()
+
+    def odenmis_cikis(self, islem_no):
+        return self.db.execute("SELECT * FROM cikis WHERE islem_no=? AND sonuc='ODENDI'", (islem_no,)).fetchone()
+
+    def girisler(self, sadece_acik=False):
+        q = "SELECT * FROM giris" + (" WHERE durum='ACIK'" if sadece_acik else "") + " ORDER BY id DESC"
+        return [dict(r) for r in self.db.execute(q)]
+
+    def cikislar(self):
+        return [dict(r) for r in self.db.execute("SELECT * FROM cikis ORDER BY id DESC")]
+
+    def temizle(self):
+        self.db.executescript("DELETE FROM giris; DELETE FROM cikis;")
+        self.db.commit()
