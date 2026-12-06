@@ -10,6 +10,7 @@ HGS tarafı şimdilik HGSSimulasyon sınıfıyla taklit ediliyor. Canlı entegra
 arayüzü (tahsil_et) uygulayan bir istemci yazılıp devreye alınması yeterli.
 """
 import hashlib
+import json
 import math
 import sqlite3
 import time
@@ -134,7 +135,22 @@ class Kayitlar:
             giris_id INTEGER, plaka TEXT, pts_plaka TEXT, model_plaka TEXT, cikis_zamani TEXT,
             sure_dk REAL, tutar REAL, grup INTEGER, otopark TEXT, islem_no TEXT, hgs_durum TEXT,
             hgs_referans TEXT, sonuc TEXT, aciklama TEXT, dosya TEXT, olusturma TEXT);
+        CREATE TABLE IF NOT EXISTS ayar (anahtar TEXT PRIMARY KEY, deger TEXT);
         """)
+        for kolon in ("hgs_istek", "hgs_cevap"):  # önceki sürümle oluşmuş veritabanları için
+            try:
+                self.db.execute(f"ALTER TABLE cikis ADD COLUMN {kolon} TEXT")
+            except sqlite3.OperationalError:
+                pass
+        self.db.commit()
+
+    def ayarlar(self, varsayilan):
+        kayitli = {r["anahtar"]: json.loads(r["deger"]) for r in self.db.execute("SELECT * FROM ayar")}
+        return {**varsayilan, **{k: v for k, v in kayitli.items() if k in varsayilan}}
+
+    def ayar_yaz(self, **k):
+        self.db.executemany("INSERT OR REPLACE INTO ayar VALUES (?, ?)",
+                            [(a, json.dumps(d, ensure_ascii=False)) for a, d in k.items()])
         self.db.commit()
 
     def giris_ekle(self, plaka, zaman, pts, model, dogrulama, dosya):
@@ -157,12 +173,18 @@ class Kayitlar:
         return self.db.execute("SELECT * FROM giris WHERE id=?", (giris_id,)).fetchone()
 
     def cikis_ekle(self, **k):
+        for a in ("hgs_istek", "hgs_cevap"):
+            if isinstance(k.get(a), dict):
+                k[a] = json.dumps(k[a], ensure_ascii=False)
         k.setdefault("olusturma", datetime.now().isoformat(timespec="seconds"))
         alanlar = ",".join(k)
         self.db.execute(f"INSERT INTO cikis ({alanlar}) VALUES ({','.join('?' * len(k))})", tuple(k.values()))
         if k.get("sonuc") == "ODENDI" and k.get("giris_id"):
             self.db.execute("UPDATE giris SET durum='KAPALI' WHERE id=?", (k["giris_id"],))
         self.db.commit()
+
+    def son_cikis(self, islem_no):
+        return self.db.execute("SELECT * FROM cikis WHERE islem_no=? ORDER BY id DESC LIMIT 1", (islem_no,)).fetchone()
 
     def odenmis_cikis(self, islem_no):
         return self.db.execute("SELECT * FROM cikis WHERE islem_no=? AND sonuc='ODENDI'", (islem_no,)).fetchone()

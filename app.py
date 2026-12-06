@@ -68,7 +68,7 @@ from plaka.otopark import (DILIM_ADLARI, ILCE_GRUP, OTOPARK_DILIMLERI, TARIFE_DO
 from plaka.train import (append_feedback, current_version, list_versions,  # noqa: E402
                          load_feedback, load_reader, load_synthetic, train)
 
-st.set_page_config(page_title="İSPARK Plaka Tanıma", page_icon="🅿️", layout="wide")
+st.set_page_config(page_title="İSPARK Plaka Doğrulama ve HGS Çıkış", page_icon="🅿️", layout="wide")
 
 # Güven eşikleri (gerçek veriyle yeniden belirlenecek)
 HIGH, MID = 90, 70
@@ -78,12 +78,31 @@ st.markdown("""
 <style>
 #MainMenu, footer {visibility: hidden;}
 .block-container {padding-top: 1.2rem; max-width: 1280px;}
-.app-header {background: #0f2747; color: #fff; border-radius: 10px; padding: 18px 24px; margin-bottom: 18px;
-  display: flex; justify-content: space-between; align-items: center;}
-.app-header h1 {font-size: 1.35rem; margin: 0; color: #fff; font-weight: 650; letter-spacing: .2px;}
-.app-header p {margin: 2px 0 0; color: #b9c7da; font-size: .85rem;}
-.badge {background: rgba(255,255,255,.12); border: 1px solid rgba(255,255,255,.25); border-radius: 999px;
-  padding: 4px 12px; font-size: .78rem; color: #fff; white-space: nowrap;}
+.app-header {border-bottom: 1px solid #e5e7eb; padding: 4px 0 14px; margin-bottom: 18px;
+  display: flex; gap: 8px; align-items: flex-end; flex-wrap: wrap;}
+.app-header > div:first-child {flex: 1; min-width: 240px;}
+.app-header h1 {font-size: 1.5rem; margin: 0; padding: 0; font-weight: 650; color: #0f2747;}
+.app-header p {margin: 2px 0 0; color: #6b7280; font-size: .88rem;}
+.badge {background: #eef2f7; border-radius: 999px; padding: 4px 12px; font-size: .78rem; color: #0f2747;
+  white-space: nowrap;}
+.side-brand {font-weight: 700; color: #0f2747; font-size: 1.05rem; line-height: 1.2; margin: -8px 0 8px;}
+.side-brand span {font-weight: 500; color: #6b7280; font-size: .8rem;}
+.banner {border-radius: 10px; padding: 14px 18px; margin: 4px 0 14px; border-left: 6px solid;}
+.banner .b1 {font-size: 1.15rem; font-weight: 700;}
+.banner .b2 {font-size: .88rem; margin-top: 2px;}
+.banner.ok {background: #ecfdf3; border-color: #16a34a; color: #14532d;}
+.banner.bad {background: #fef2f2; border-color: #dc2626; color: #7f1d1d;}
+.banner.warn {background: #fffbeb; border-color: #d97706; color: #78350f;}
+.banner.info {background: #eff6ff; border-color: #2563eb; color: #1e3a8a;}
+.stepper {display: flex; gap: 6px; flex-wrap: wrap; margin: 14px 0 10px;}
+.stepper .st {display: flex; align-items: center; gap: 6px; font-size: .78rem; padding: 4px 10px 4px 4px;
+  border-radius: 999px; background: #f3f4f6; color: #9ca3af;}
+.stepper .st span {width: 18px; height: 18px; border-radius: 50%; display: grid; place-items: center;
+  font-size: .7rem; font-weight: 700; background: #e5e7eb;}
+.stepper .st.ok {background: #ecfdf3; color: #14532d;} .stepper .st.ok span {background: #16a34a; color: #fff;}
+.stepper .st.bad {background: #fef2f2; color: #7f1d1d;} .stepper .st.bad span {background: #dc2626; color: #fff;}
+.empty {border: 1px dashed #d1d5db; border-radius: 10px; padding: 22px; color: #6b7280; font-size: .9rem;
+  text-align: center; margin: 8px 0 16px;}
 .tr-plate {display: inline-flex; align-items: stretch; border: 3px solid #111; border-radius: 8px; background: #fff;
   height: 66px; box-shadow: 0 1px 3px rgba(0,0,0,.15); overflow: hidden;}
 .tr-plate .band {background: #1e4fae; width: 34px; display: flex; align-items: flex-end; justify-content: center;
@@ -243,53 +262,35 @@ versions = list_versions()
 cur_meta = next((v for v in versions if v["version"] == version), {})
 total_fb, pending = pending_feedback_count()
 
-st.markdown(f"""
-<div class="app-header">
-  <div><h1>Plaka Tanıma ve Doğrulama</h1><p>İSPARK · PTS ikinci okuma katmanı</p></div>
-  <div class="badge">Aktif model {version} · {total_fb} etiket</div>
-</div>""", unsafe_allow_html=True)
-
-# ------------------------------------------------------------------ yan panel
-with st.sidebar:
-    st.markdown("#### Model")
-    if cur_meta:
-        _rt = cur_meta.get("real_test")
-        if _rt:
-            st.markdown(kpi("Gerçek kamera testi (ham)", f"%{_rt['ham_dogruluk_esiksiz'] * 100:.0f}",
-                            f"{version} · {_rt['referansli']} görüntü · {cur_meta['trained_at'][:10]}"), unsafe_allow_html=True)
-        else:
-            st.markdown(kpi("Test doğruluğu (plaka)", f"%{cur_meta['synthetic_test']['plate_acc'] * 100:.0f}",
-                            f"{version} · {cur_meta['trained_at'][:10]}"), unsafe_allow_html=True)
-    st.markdown("")
-    c1, c2 = st.columns(2)
-    c1.metric("Etiket", total_fb)
-    c2.metric("Eğitim bekleyen", pending)
-    _real = _real_model_active()
-    auto = st.toggle(f"Her {AUTO_RETRAIN_EVERY} etikette otomatik eğit", value=not _real, disabled=_real)
-    if _real:
-        st.caption("Gerçek veriyle eğitilmiş model aktif. Doğrulamalar biriktirilir, "
-                   "yeniden eğitim gerçek veriyle yerelde yapılır.")
-    elif st.button("Modeli şimdi yeniden eğit", width="stretch", disabled=pending == 0):
-        run_training()
-        st.rerun()
-    st.markdown("#### Güven seviyeleri")
-    st.markdown(f"""<div class="muted">
-    <b style="color:#15803d">{HIGH}-100</b> otomatik kabul<br>
-    <b style="color:#b45309">{MID}-{HIGH - 1}</b> kontrol önerilir<br>
-    <b style="color:#b91c1c">0-{MID - 1}</b> operatör kontrolü<br><br>
-    Puan, "100 benzer okumadan kaçı tamamen doğru" sorusunun karşılığıdır.
-    Eşikler gerçek veriyle yeniden belirlenecektir.</div>""", unsafe_allow_html=True)
-
-tab_giris, tab_cikis, tab_hareket, tab_read, tab_batch, tab_fb, tab_perf = st.tabs(
-    ["Giriş", "Çıkış ve HGS", "Hareketler", "Plaka Okuma", "Toplu Test", "Doğrulama Kayıtları", "Model Performansı"])
-
-# ------------------------------------------------------------------ Giriş / Çıkış ortak
+# ------------------------------------------------------------------ ortak
 kayit = get_kayitlar()
-ZAMAN_SECENEK = ["Dosya adındaki kamera zamanı", "Şu an", "Elle gir"]
+ZAMAN_SECENEK = ["Dosya adındaki kamera zamanı", "Yükleme anı", "Elle girilen zaman"]
+HGS_SENARYO = {"Başarılı": "basarili", "Bakiye yetersiz": "bakiye_yetersiz",
+               "HGS etiketi yok": "etiket_yok", "Zaman aşımı": "zaman_asimi"}
+VARSAYILAN = {"ilce": None, "tip": "Kapalı otopark", "ucretsiz_dk": 0, "hgs_senaryo": "Başarılı",
+              "giris_zaman": ZAMAN_SECENEK[0], "cikis_zaman": ZAMAN_SECENEK[0],
+              "giris_elle": None, "cikis_elle": None}
+_auto_default = not _real_model_active()
+auto = st.session_state.get("auto_train", _auto_default)
+
+
+def ayar():
+    return kayit.ayarlar(VARSAYILAN)
+
+
+def sayfa_basligi(baslik, alt=""):
+    a = ayar()
+    rozet = []
+    if a["ilce"]:
+        rozet.append(f'{html.escape(a["ilce"])} · {a["tip"]} · {ILCE_GRUP[a["ilce"]]}. grup')
+    if a["hgs_senaryo"] != "Başarılı" or a["cikis_zaman"] == ZAMAN_SECENEK[2]:
+        rozet.append("Test ayarı açık")
+    st.markdown(f'<div class="app-header"><div><h1>{baslik}</h1><p>{alt}</p></div>'
+                + "".join(f'<div class="badge">{r}</div>' for r in rozet) + "</div>", unsafe_allow_html=True)
 
 
 def oku_ve_dogrula(name, data, pts_elle=""):
-    """Görüntüyü model ile okur, PTS okumasıyla karşılaştırır. Okuma sonucu oturumda saklanır."""
+    """Görüntüyü model ile okur ve PTS okumasıyla karşılaştırır. Okuma oturumda saklanır."""
     key = hashlib.md5(name.encode() + data).hexdigest()[:16]  # PTS bilgisi dosya adında, ad da anahtara girer
     cache = st.session_state.setdefault("_okuma", {})
     if key not in cache:
@@ -297,309 +298,362 @@ def oku_ve_dogrula(name, data, pts_elle=""):
         if img is None:
             return None
         meta = parse_name(name)
-        res, cands = reader.read(img, return_all="raw", pts_bbox=meta["bbox"])
+        with st.spinner("Plaka okunuyor..."):
+            res, cands = reader.read(img, return_all="raw", pts_bbox=meta["bbox"])
         cache[key] = (img, meta, res, cands)
     img, meta, res, cands = cache[key]
     pts = (meta["plate"] or pts_elle or "").replace(" ", "").upper()
-    final, src, conf = fuse_decision(res, cands, pts)
+    final, src, _ = fuse_decision(res, cands, pts)
     return {"key": key, "img": img, "res": res, "pts": pts, "model": res.plate or "", "nihai": final,
-            "kaynak": src, "dogrulandi": src == "ortak", "kamera_zamani": kamera_zamani(meta["time"])}
+            "dogrulandi": src == "ortak", "kamera_zamani": kamera_zamani(meta["time"])}
 
 
-def zaman_sec(prefix, okuma):
-    secim = st.session_state.get(f"{prefix}_zk", ZAMAN_SECENEK[0])
-    if secim == ZAMAN_SECENEK[0] and okuma["kamera_zamani"]:
-        return okuma["kamera_zamani"], "kamera"
-    if secim == ZAMAN_SECENEK[2]:
-        t = datetime.combine(st.session_state[f"{prefix}_tarih"], st.session_state[f"{prefix}_saat"])
-        return t, "elle"
-    return datetime.now().replace(microsecond=0), "şu an"
+def islem_zamani(tur, okuma):
+    """tur: 'giris' | 'cikis'. Zaman kaynağı Ayarlar sayfasından gelir."""
+    a = ayar()
+    kaynak = a[f"{tur}_zaman"]
+    if kaynak == ZAMAN_SECENEK[0] and okuma["kamera_zamani"]:
+        return okuma["kamera_zamani"]
+    if kaynak == ZAMAN_SECENEK[2] and a[f"{tur}_elle"]:
+        return datetime.fromisoformat(a[f"{tur}_elle"])
+    return datetime.now().replace(microsecond=0)
 
 
-def zaman_girdisi(prefix, baslik):
-    secim = st.radio(baslik, ZAMAN_SECENEK, horizontal=True, key=f"{prefix}_zk")
-    if secim == ZAMAN_SECENEK[2]:
-        c1, c2 = st.columns(2)
-        c1.date_input("Tarih", key=f"{prefix}_tarih", format="DD.MM.YYYY")
-        c2.time_input("Saat", key=f"{prefix}_saat", step=60)
+def banner(tur, baslik, detay=""):
+    st.markdown(f'<div class="banner {tur}"><div class="b1">{baslik}</div>'
+                + (f'<div class="b2">{detay}</div>' if detay else "") + "</div>", unsafe_allow_html=True)
 
 
-def okuma_ozeti(o):
-    durum = ('<span class="ok">Doğrulandı: PTS ve model aynı okudu</span>' if o["dogrulandi"]
-             else '<span class="bad">Doğrulanamadı: PTS ve model farklı</span>' if o["pts"]
-             else '<span class="bad">PTS okuması yok</span>')
-    return (plate_html(o["nihai"]) + f'<div class="muted" style="margin-top:8px">PTS: '
-            f'<b>{html.escape(format_plate(o["pts"]) or "-")}</b> · Model: '
-            f'<b>{html.escape(format_plate(o["model"]) or "-")}</b><br>{durum}</div>')
-
-
-def adim(no, baslik, durum, detay=""):
-    ikon = {"ok": "✓", "bad": "✕", "wait": "…", "off": "·"}[durum]
-    return (f'<div class="step {durum}"><div class="ico">{ikon}</div><div><b>{no}. {baslik}</b>'
-            f'<div class="muted">{detay}</div></div></div>')
+def adimlar_html(adimlar):
+    """adimlar: [(başlık, durum)] durum: ok | bad | off"""
+    ikon = {"ok": "✓", "bad": "✕", "off": ""}
+    return '<div class="stepper">' + "".join(
+        f'<div class="st {d}"><span>{ikon[d]}</span>{b}</div>' for b, d in adimlar) + "</div>"
 
 
 def fis_html(r):
-    satir = "".join(f'<tr><td>{k}</td><td>{v}</td></tr>' for k, v in r)
-    return f'<table class="fis">{satir}</table>'
+    return '<table class="fis">' + "".join(f"<tr><td>{k}</td><td>{v}</td></tr>" for k, v in r) + "</table>"
+
+
+def okuma_detayi(o):
+    with st.expander("Okuma detayı"):
+        st.image(to_rgb(draw_result(o["img"], o["res"])), width="stretch")
+        st.markdown(f'<div class="muted">PTS okuması: <b>{html.escape(format_plate(o["pts"]) or "yok")}</b> · '
+                    f'Model okuması: <b>{html.escape(format_plate(o["model"]) or "yok")}</b></div>',
+                    unsafe_allow_html=True)
+
+
+def pts_eksik_girdisi(o, onek):
+    if not o["pts"]:
+        st.text_input("PTS okuması dosya adında bulunamadı. PTS'nin okuduğu plakayı girin",
+                      key=f"{onek}pts_{o['key']}", placeholder="34 ABC 123")
 
 
 # ------------------------------------------------------------------ Giriş
-with tab_giris:
-    st.markdown('<div class="muted">Giriş kamerasından gelen görüntüyü yükleyin. Plaka PTS ve model tarafından '
-                'aynı okunursa giriş kaydı otomatik açılır. Farklı okunursa kayıt operatör onayına düşer.</div>',
-                unsafe_allow_html=True)
-    zaman_girdisi("g", "Giriş zamanı")
-    gfiles = st.file_uploader("Giriş kamerası görüntüsü", type=["jpg", "jpeg", "png", "bmp"],
-                              accept_multiple_files=True, key="giris_up")
-    for f in gfiles or []:
+def sayfa_giris():
+    sayfa_basligi("Araç Girişi", "Giriş kamerası okuması ve giriş kaydı")
+    files = st.file_uploader("Giriş kamerası görüntüsü", type=["jpg", "jpeg", "png", "bmp"],
+                             accept_multiple_files=True, key="giris_up", label_visibility="collapsed")
+    if not files:
+        st.markdown('<div class="empty">Giriş kamerasından gelen görüntüyü yükleyin. Plaka PTS ve model tarafından '
+                    'aynı okunursa giriş kaydı otomatik açılır.</div>', unsafe_allow_html=True)
+    islenen = st.session_state.setdefault("_giris_islenen", {})
+    for f in files or []:
         data = f.getvalue()
-        pkey = hashlib.md5(f.name.encode() + data).hexdigest()[:16]
-        o = oku_ve_dogrula(f.name, data, st.session_state.get(f"gpts_{pkey}", ""))
+        k0 = hashlib.md5(f.name.encode() + data).hexdigest()[:16]
+        o = oku_ve_dogrula(f.name, data, st.session_state.get(f"gpts_{k0}", ""))
         if o is None:
             st.error(f"{f.name}: görüntü okunamadı")
             continue
         with st.container(border=True):
-            sol, sag = st.columns([5, 4], gap="large")
-            sol.image(to_rgb(draw_result(o["img"], o["res"])), caption=f.name, width="stretch")
+            sol, sag = st.columns([3, 2], gap="large", vertical_alignment="center")
+            sol.image(to_rgb(draw_result(o["img"], o["res"])), width="stretch")
             with sag:
-                st.markdown('<div class="sec-title">Giriş okuması</div>' + okuma_ozeti(o), unsafe_allow_html=True)
-                if not o["pts"]:
-                    st.text_input("Dosya adında PTS okuması yok. PTS'nin okuduğu plakayı girin",
-                                  key=f"gpts_{pkey}", placeholder="34 ABC 123")
-                giris_zamani, zk = zaman_sec("g", o)
-                islenen = st.session_state.setdefault("_giris_islenen", {})
-                if pkey in islenen:
-                    st.success(islenen[pkey])
+                st.markdown(plate_html(o["nihai"]), unsafe_allow_html=True)
+                zaman = islem_zamani("giris", o)
+                if k0 in islenen:
+                    banner(*islenen[k0])
                 elif o["dogrulandi"]:
-                    gid, yeni = kayit.giris_ekle(o["nihai"], giris_zamani, o["pts"], o["model"], "otomatik", f.name)
-                    acik = kayit.acik_giris(o["nihai"])
-                    mesaj = (f"Giriş kaydı açıldı (No {gid}) · {giris_zamani:%d.%m.%Y %H:%M:%S} ({zk})" if yeni else
-                             f"Bu plaka için açık giriş zaten var (No {gid}, {acik['giris_zamani'].replace('T', ' ')})")
-                    islenen[pkey] = mesaj
-                    st.success(mesaj)
+                    gid, yeni = kayit.giris_ekle(o["nihai"], zaman, o["pts"], o["model"], "otomatik", f.name)
+                    islenen[k0] = (("ok", "Giriş kaydı açıldı", f"Kayıt No {gid} · {zaman:%d.%m.%Y %H:%M}") if yeni
+                                   else ("info", "Araç zaten içeride", f"Açık kayıt No {gid}"))
+                    banner(*islenen[k0])
                 else:
-                    st.warning("Okuma doğrulanamadı. Kayıt operatör onayı bekliyor.")
-                    onay = st.text_input("Operatörün teyit ettiği plaka", value=format_plate(o["nihai"]),
-                                         key=f"gonay_{pkey}")
-                    if st.button("Operatör onayıyla girişi aç", key=f"gbtn_{pkey}", type="primary"):
+                    banner("warn", "Operatör onayı gerekli", "PTS ve model plakayı farklı okudu")
+                    pts_eksik_girdisi(o, "g")
+                    onay = st.text_input("Teyit edilen plaka", value=format_plate(o["nihai"]), key=f"gonay_{k0}")
+                    if st.button("Onayla ve girişi aç", key=f"gbtn_{k0}", type="primary", width="stretch"):
                         p = onay.replace(" ", "").upper()
                         if not is_valid_plate(p):
                             st.error("Geçerli bir Türk plakası değil.")
                         else:
-                            gid, yeni = kayit.giris_ekle(p, giris_zamani, o["pts"], o["model"], "operatör", f.name)
-                            islenen[pkey] = (f"Giriş kaydı operatör onayıyla açıldı (No {gid}) · "
-                                             f"{giris_zamani:%d.%m.%Y %H:%M:%S}" if yeni else
-                                             f"Bu plaka için açık giriş zaten var (No {gid})")
+                            gid, yeni = kayit.giris_ekle(p, zaman, o["pts"], o["model"], "operatör", f.name)
+                            islenen[k0] = (("ok", "Giriş kaydı açıldı", f"Operatör onayıyla · Kayıt No {gid}")
+                                           if yeni else ("info", "Araç zaten içeride", f"Açık kayıt No {gid}"))
                             st.rerun()
+                okuma_detayi(o)
 
     acik = kayit.girisler(sadece_acik=True)
-    st.markdown(f'<div class="sec-title">İçerideki araçlar ({len(acik)})</div>', unsafe_allow_html=True)
+    st.markdown(f'<div class="sec-title">İçerideki araçlar · {len(acik)}</div>', unsafe_allow_html=True)
     if acik:
-        st.dataframe(pd.DataFrame([{"No": a["id"], "Plaka": format_plate(a["plaka"]),
-                                    "Giriş": a["giris_zamani"].replace("T", " "), "Doğrulama": a["dogrulama"]}
+        st.dataframe(pd.DataFrame([{"Plaka": format_plate(a["plaka"]),
+                                    "Giriş zamanı": a["giris_zamani"].replace("T", " "),
+                                    "Doğrulama": "Otomatik" if a["dogrulama"] == "otomatik" else "Operatör"}
                                    for a in acik]), hide_index=True, width="stretch")
+
+
+# ------------------------------------------------------------------ Çıkış
+def hgs_tahsil(o, giris, plaka, gz, cz, dakika, tutar, a, dosya):
+    """HGS tahsilatını yürütür ve sonucu kaydeder. Aynı giriş için işlem numarası hep aynıdır."""
+    grup = ILCE_GRUP[a["ilce"]]
+    islem_no = islem_no_uret(giris["id"], plaka)
+    otopark_kodu = f"G{grup}-" + a["ilce"][:3].translate(str.maketrans("çğıöşüÇĞİÖŞÜ", "cgiosuCGIOSU")).upper()
+    istek = {"islem_no": islem_no, "plaka": plaka, "tutar": tutar, "para_birimi": "TRY",
+             "otopark_kodu": otopark_kodu, "giris_zamani": gz.isoformat(timespec="seconds"),
+             "cikis_zamani": cz.isoformat(timespec="seconds"), "sure_dk": int(round(dakika))}
+    ortak = dict(giris_id=giris["id"], plaka=plaka, pts_plaka=o["pts"], model_plaka=o["model"],
+                 cikis_zamani=istek["cikis_zamani"], sure_dk=dakika, tutar=tutar, grup=grup,
+                 otopark=f"{a['ilce']} / {a['tip']}", islem_no=islem_no, dosya=dosya, hgs_istek=istek)
+    if tutar == 0:
+        kayit.cikis_ekle(**ortak, hgs_durum="UCRETSIZ", sonuc="ODENDI", aciklama="Ücretsiz süre içinde çıkış")
+        return
+    hgs = HGSSimulasyon(HGS_SENARYO[a["hgs_senaryo"]])
+    cevap, hata = None, None
+    with st.status("HGS'ye tahsilat isteği gönderiliyor...", expanded=True) as s:
+        for deneme in (1, 2):
+            try:
+                s.update(label="Ödeme alınıyor..." if deneme == 1 else "Yanıt gelmedi, yeniden deneniyor...")
+                cevap = hgs.tahsil_et(plaka, tutar, islem_no, otopark_kodu)
+                break
+            except HGSHatasi as e:
+                hata = str(e)
+        if cevap and cevap["durum"] == "ONAY":
+            s.update(label="Ödeme alındı", state="complete", expanded=False)
+        else:
+            s.update(label="Tahsilat yapılamadı", state="error", expanded=False)
+    basarili = bool(cevap and cevap["durum"] == "ONAY")
+    kayit.cikis_ekle(**ortak, hgs_durum=cevap["durum"] if cevap else "YANIT_YOK",
+                     hgs_referans=(cevap or {}).get("hgs_referans"), hgs_cevap=cevap or {"hata": hata},
+                     sonuc="ODENDI" if basarili else "GISE", aciklama=(cevap or {}).get("mesaj") or hata)
+
+
+def sayfa_cikis():
+    sayfa_basligi("Araç Çıkışı ve HGS Tahsilat", "Çıkış okuması, ücret hesabı ve HGS ile otomatik tahsilat")
+    a = ayar()
+    if not a["ilce"]:
+        st.warning("Bu ekranı kullanmadan önce otoparkı tanımlayın.")
+        st.page_link(PAGE_AYAR, label="Ayarlar sayfasına git", icon=":material/settings:")
+        return
+    f = st.file_uploader("Çıkış kamerası görüntüsü", type=["jpg", "jpeg", "png", "bmp"], key="cikis_up",
+                         label_visibility="collapsed")
+    if not f:
+        st.markdown('<div class="empty">Çıkış kamerasından gelen görüntüyü yükleyin. Plaka doğrulanır, giriş '
+                    'kaydıyla eşleştirilir, ücret hesaplanır ve HGS üzerinden tahsil edilir.</div>',
+                    unsafe_allow_html=True)
+        return
+    data = f.getvalue()
+    k0 = hashlib.md5(f.name.encode() + data).hexdigest()[:16]
+    o = oku_ve_dogrula(f.name, data, st.session_state.get(f"cpts_{k0}", ""))
+    if o is None:
+        st.error("Görüntü okunamadı")
+        return
+
+    plaka, grup = o["nihai"], ILCE_GRUP[a["ilce"]]
+    eslesen = st.session_state.setdefault("_cikis", {})
+    giris = None
+    if o["dogrulandi"]:
+        giris = kayit.giris_getir(eslesen[k0]) if k0 in eslesen else kayit.acik_giris(plaka)
+    cz = islem_zamani("cikis", o)
+    adim = [("Plaka doğrulama", "ok" if o["dogrulandi"] else "bad"), ("Giriş eşleştirme", "off"),
+            ("Ücret hesabı", "off"), ("HGS tahsilat", "off")]
+    sonuc, detay, fis = None, "", []
+
+    if not o["dogrulandi"]:
+        sonuc = ("bad", "Gişeye yönlendirildi", "PTS ve model plakayı farklı okudu")
+    elif giris is None:
+        adim[1] = ("Giriş eşleştirme", "bad")
+        sonuc = ("bad", "Gişeye yönlendirildi", "Bu plakaya ait açık giriş kaydı bulunamadı")
     else:
-        st.markdown('<div class="muted">Açık giriş kaydı yok.</div>', unsafe_allow_html=True)
-
-# ------------------------------------------------------------------ Çıkış ve HGS
-HGS_SENARYO = {"Başarılı": "basarili", "Bakiye yetersiz": "bakiye_yetersiz",
-               "HGS etiketi yok": "etiket_yok", "Zaman aşımı": "zaman_asimi"}
-
-with tab_cikis:
-    st.markdown('<div class="muted">Çıkış kamerasından gelen görüntüyü yükleyin. Plaka doğrulanır, açık giriş '
-                'kaydıyla eşleştirilir, kalma süresi ve ücret İSPARK tarifesinden hesaplanır ve tahsilat HGS '
-                'üzerinden alınır. Koşullardan biri sağlanmazsa araç gişeye yönlendirilir.</div>',
-                unsafe_allow_html=True)
-    c1, c2 = st.columns(2)
-    ilce = c1.selectbox("Otopark ilçesi", sorted(ILCE_GRUP, key=lambda x: x.translate(str.maketrans("ÇĞİÖŞÜ", "CGIOSU"))),
-                        index=None, placeholder="İlçe seçin", key="ilce")
-    tip = c2.selectbox("Otopark tipi", ["Kapalı otopark", "Açık otopark"], key="otopark_tip")
-    grup = ILCE_GRUP.get(ilce) if ilce else None
-    with st.expander("Tarife ve test ayarları"):
-        ucretsiz = st.number_input("Ücretsiz süre (dakika)", 0, 60, 0, step=5,
-                                   help="Otoparkın uyguladığı ücretsiz kullanım süresi varsa girin.")
-        senaryo = st.selectbox("HGS yanıtı (simülasyon)", list(HGS_SENARYO), key="hgs_senaryo")
-        if grup:
-            st.dataframe(pd.DataFrame([{"Süre": DILIM_ADLARI[i], "Ücret (TL)": d[grup]}
-                                       for i, d in enumerate(OTOPARK_DILIMLERI)]), hide_index=True)
-        st.caption(TARIFE_NOTU)
-    if grup:
-        st.markdown(f'<div class="muted">{html.escape(ilce)} · {grup}. grup · {tip} · '
-                    f'Tarife: {TARIFE_DONEMI}</div>', unsafe_allow_html=True)
-    zaman_girdisi("c", "Çıkış zamanı")
-    cfile = st.file_uploader("Çıkış kamerası görüntüsü", type=["jpg", "jpeg", "png", "bmp"], key="cikis_up")
-
-    if cfile and not grup:
-        st.info("Ücret hesabı için önce otopark ilçesini seçin.")
-    elif cfile:
-        data = cfile.getvalue()
-        pkey = hashlib.md5(cfile.name.encode() + data).hexdigest()[:16]
-        o = oku_ve_dogrula(cfile.name, data, st.session_state.get(f"cpts_{pkey}", ""))
-        if o is None:
-            st.error("Görüntü okunamadı")
-    if cfile and grup and o is not None:
-        with st.container(border=True):
-            sol, sag = st.columns([5, 4], gap="large")
-            sol.image(to_rgb(draw_result(o["img"], o["res"])), caption=cfile.name, width="stretch")
-            with sag:
-                st.markdown('<div class="sec-title">Çıkış okuması</div>' + okuma_ozeti(o), unsafe_allow_html=True)
-                if not o["pts"]:
-                    st.text_input("Dosya adında PTS okuması yok. PTS'nin okuduğu plakayı girin",
-                                  key=f"cpts_{pkey}", placeholder="34 ABC 123")
-
-            plaka = o["nihai"]
-            giris = kayit.acik_giris(plaka) if o["dogrulandi"] else None
-            onceki = st.session_state.setdefault("_cikis", {}).get(pkey)
-            if o["dogrulandi"] and onceki:  # bu çıkış zaten işlendi: aynı giriş kaydını göster
-                giris = kayit.giris_getir(onceki) or giris
-            cikis_zamani, zk = zaman_sec("c", o)
-            adimlar, sonuc = [], None
-
-            if not o["dogrulandi"]:
-                adimlar.append(adim(1, "Plaka doğrulama", "bad", "PTS ve model aynı plakayı okumadı"))
-                sonuc = ("GISE", "Okuma doğrulanamadı. Araç gişeye yönlendirildi.")
+        adim[1] = ("Giriş eşleştirme", "ok")
+        gz = datetime.fromisoformat(giris["giris_zamani"])
+        dakika = (cz - gz).total_seconds() / 60
+        if dakika < 0:
+            adim[2] = ("Ücret hesabı", "bad")
+            sonuc = ("warn", "Çıkış zamanı giriş zamanından önce",
+                     f"Giriş {gz:%d.%m.%Y %H:%M}, çıkış {cz:%d.%m.%Y %H:%M}. Test için çıkış zamanını "
+                     "Ayarlar sayfasından elle girebilirsiniz.")
+        else:
+            adim[2] = ("Ücret hesabı", "ok")
+            tutar, aciklama = ucret_hesapla(dakika, grup, a["ucretsiz_dk"])
+            islem_no = islem_no_uret(giris["id"], plaka)
+            eslesen[k0] = giris["id"]
+            if kayit.odenmis_cikis(islem_no) is None and not st.session_state.get(f"hgs_{islem_no}"):
+                st.session_state[f"hgs_{islem_no}"] = True
+                hgs_tahsil(o, giris, plaka, gz, cz, dakika, tutar, a, f.name)
+            son = kayit.son_cikis(islem_no)
+            odendi = son is not None and son["sonuc"] == "ODENDI"
+            adim[3] = ("HGS tahsilat", "ok" if odendi else "bad")
+            if odendi:
+                sonuc = ("ok", f"Ödeme alındı · {son['tutar']:.0f} TL", "Bariyer açıldı, araç çıkış yapabilir")
             else:
-                adimlar.append(adim(1, "Plaka doğrulama", "ok", f"{format_plate(plaka)} · PTS ve model aynı"))
-                if giris is None:
-                    adimlar.append(adim(2, "Giriş kaydı eşleştirme", "bad", "Bu plakaya ait açık giriş kaydı yok"))
-                    sonuc = ("GISE", "Açık giriş kaydı bulunamadı. Araç gişeye yönlendirildi.")
-                else:
-                    gz = datetime.fromisoformat(giris["giris_zamani"])
-                    adimlar.append(adim(2, "Giriş kaydı eşleştirme", "ok",
-                                        f"Giriş No {giris['id']} · {gz:%d.%m.%Y %H:%M:%S}"))
-                    dakika = (cikis_zamani - gz).total_seconds() / 60
-                    if dakika < 0:
-                        adimlar.append(adim(3, "Kalma süresi", "bad",
-                                            f"Çıkış zamanı ({cikis_zamani:%d.%m.%Y %H:%M}) giriş zamanından önce. "
-                                            "Çıkış zamanını elle girin."))
-                        sonuc = ("BEKLE", "")
-                    else:
-                        tutar, aciklama = ucret_hesapla(dakika, grup, ucretsiz)
-                        adimlar.append(adim(3, "Kalma süresi ve ücret", "ok",
-                                            f"{sure_yazi(dakika)} · {'; '.join(aciklama)} · <b>{tutar} TL</b>"))
-            st.markdown("".join(adimlar), unsafe_allow_html=True)
+                sonuc = ("bad", "Gişeye yönlendirildi", f"HGS tahsilatı yapılamadı: {son['aciklama'] if son else ''}")
+            fis = [("Giriş", f"{gz:%d.%m.%Y %H:%M}"), ("Çıkış", f"{cz:%d.%m.%Y %H:%M}"),
+                   ("Kalma süresi", sure_yazi(dakika)), ("Tarife", "; ".join(aciklama)),
+                   ("Ücret", f"<b>{tutar} TL</b>"),
+                   ("Ödeme", "HGS" if tutar else "Ücretsiz süre"), ("İşlem no", islem_no)]
+            if son is not None and son["hgs_referans"]:
+                fis.append(("HGS referans", son["hgs_referans"]))
 
-            if sonuc and sonuc[0] == "GISE":
-                st.error(sonuc[1])
-                kkey = f"gise_{pkey}"
-                if not st.session_state.get(kkey):
-                    kayit.cikis_ekle(giris_id=giris["id"] if giris else None, plaka=plaka, pts_plaka=o["pts"],
-                                     model_plaka=o["model"], cikis_zamani=cikis_zamani.isoformat(timespec="seconds"),
-                                     grup=grup, otopark=f"{ilce} / {tip}", sonuc="GISE", aciklama=sonuc[1],
-                                     dosya=cfile.name)
-                    st.session_state[kkey] = True
-            elif sonuc is None:
-                islem_no = islem_no_uret(giris["id"], plaka)
-                st.session_state["_cikis"][pkey] = giris["id"]
-                otopark_kodu = f"G{grup}-" + ilce[:3].translate(str.maketrans("çğıöşüÇĞİÖŞÜ", "cgiosuCGIOSU")).upper()
-                istek = {"islem_no": islem_no, "plaka": plaka, "tutar": tutar, "para_birimi": "TRY",
-                         "otopark_kodu": otopark_kodu, "giris_zamani": gz.isoformat(timespec="seconds"),
-                         "cikis_zamani": cikis_zamani.isoformat(timespec="seconds"), "sure_dk": int(round(dakika))}
-                odenmis = kayit.odenmis_cikis(islem_no)
-                deneme_key = f"hgs_{islem_no}"
-                if odenmis is None and tutar == 0:
-                    kayit.cikis_ekle(giris_id=giris["id"], plaka=plaka, pts_plaka=o["pts"], model_plaka=o["model"],
-                                     cikis_zamani=istek["cikis_zamani"], sure_dk=dakika, tutar=0, grup=grup,
-                                     otopark=f"{ilce} / {tip}", islem_no=islem_no, hgs_durum="UCRETSIZ",
-                                     sonuc="ODENDI", aciklama="Ücretsiz süre içinde çıkış", dosya=cfile.name)
-                    odenmis = kayit.odenmis_cikis(islem_no)
-                elif odenmis is None and not st.session_state.get(deneme_key):
-                    st.session_state[deneme_key] = True
-                    hgs = HGSSimulasyon(HGS_SENARYO[senaryo])
-                    cevap, hata = None, None
-                    with st.status("HGS tahsilat süreci", expanded=True) as s:
-                        st.write("HGS'ye tahsilat isteği gönderiliyor")
-                        st.json(istek)
-                        for deneme in (1, 2):
-                            try:
-                                s.update(label="Ödeme alınıyor...")
-                                st.write("Ödeme alınıyor..." if deneme == 1 else
-                                         "Yanıt gelmedi, aynı işlem numarasıyla yeniden deneniyor")
-                                cevap = hgs.tahsil_et(plaka, tutar, islem_no, otopark_kodu)
-                                break
-                            except HGSHatasi as e:
-                                hata = str(e)
-                        if cevap:
-                            st.write("HGS yanıtı")
-                            st.json(cevap)
-                        if cevap and cevap["durum"] == "ONAY":
-                            st.write("Ödeme alındı")
-                            time.sleep(0.4)
-                            st.write("Bariyer açıldı")
-                            s.update(label=f"Ödeme alındı · {tutar} TL · bariyer açıldı", state="complete")
-                        else:
-                            s.update(label="HGS tahsilatı yapılamadı", state="error")
-                    basarili = bool(cevap and cevap["durum"] == "ONAY")
-                    kayit.cikis_ekle(giris_id=giris["id"], plaka=plaka, pts_plaka=o["pts"], model_plaka=o["model"],
-                                     cikis_zamani=istek["cikis_zamani"], sure_dk=dakika, tutar=tutar, grup=grup,
-                                     otopark=f"{ilce} / {tip}", islem_no=islem_no,
-                                     hgs_durum=cevap["durum"] if cevap else "YANIT_YOK",
-                                     hgs_referans=(cevap or {}).get("hgs_referans"),
-                                     sonuc="ODENDI" if basarili else "GISE",
-                                     aciklama=(cevap or {}).get("mesaj") or hata, dosya=cfile.name)
-                    if basarili:
-                        odenmis = kayit.odenmis_cikis(islem_no)
-                    else:
-                        st.session_state[f"hgs_hata_{islem_no}"] = (cevap or {}).get("mesaj") or hata
+    banner(*sonuc)
+    with st.container(border=True):
+        sol, sag = st.columns([3, 2], gap="large")
+        sol.image(to_rgb(draw_result(o["img"], o["res"])), width="stretch")
+        with sag:
+            st.markdown(plate_html(plaka) + adimlar_html(adim), unsafe_allow_html=True)
+            pts_eksik_girdisi(o, "c")
+            if fis:
+                st.markdown(fis_html(fis), unsafe_allow_html=True)
+            if sonuc[0] == "bad" and giris is not None and adim[3][1] == "bad":
+                if st.button("HGS'yi yeniden dene", key=f"tekrar_{k0}", width="stretch"):
+                    st.session_state.pop(f"hgs_{islem_no_uret(giris['id'], plaka)}", None)
+                    st.rerun()
+    if sonuc[0] == "bad" and not st.session_state.get(f"gise_{k0}") and adim[3][1] != "bad":
+        st.session_state[f"gise_{k0}"] = True
+        kayit.cikis_ekle(giris_id=giris["id"] if giris else None, plaka=plaka, pts_plaka=o["pts"],
+                         model_plaka=o["model"], cikis_zamani=cz.isoformat(timespec="seconds"), grup=grup,
+                         otopark=f"{a['ilce']} / {a['tip']}", sonuc="GISE", aciklama=sonuc[2], dosya=f.name)
+    okuma_detayi(o)
+    if giris is not None and fis:
+        son = kayit.son_cikis(islem_no_uret(giris["id"], plaka))
+        if son is not None and son["hgs_istek"]:
+            with st.expander("HGS işlem detayı"):
+                c1, c2 = st.columns(2)
+                c1.caption("Gönderilen istek")
+                c1.json(json.loads(son["hgs_istek"]))
+                c2.caption("HGS yanıtı")
+                c2.json(json.loads(son["hgs_cevap"] or "{}"))
 
-                if odenmis is not None:
-                    st.markdown(adim(4, "HGS tahsilat", "ok",
-                                     f"Ödeme alındı · Ref {odenmis['hgs_referans'] or '-'} · Bariyer açıldı"),
-                                unsafe_allow_html=True)
-                    st.markdown('<div class="sec-title">Çıkış fişi</div>' + fis_html([
-                        ("Plaka", format_plate(plaka)), ("Otopark", f"{html.escape(ilce)} · {tip} · {grup}. grup"),
-                        ("Giriş", f"{gz:%d.%m.%Y %H:%M:%S}"), ("Çıkış", f"{cikis_zamani:%d.%m.%Y %H:%M:%S}"),
-                        ("Kalma süresi", sure_yazi(dakika)), ("Ücret", f"<b>{odenmis['tutar']:.0f} TL</b>"),
-                        ("Ödeme", "HGS" if odenmis["hgs_durum"] != "UCRETSIZ" else "Ücretsiz süre"),
-                        ("İşlem no", islem_no), ("HGS referans", odenmis["hgs_referans"] or "-")]),
-                        unsafe_allow_html=True)
-                else:
-                    neden = st.session_state.get(f"hgs_hata_{islem_no}", "")
-                    st.markdown(adim(4, "HGS tahsilat", "bad", html.escape(neden)), unsafe_allow_html=True)
-                    st.error("HGS tahsilatı yapılamadı. Araç gişeye yönlendirildi (kart veya nakit ödeme).")
-                    if st.button("HGS'yi yeniden dene", key=f"tekrar_{islem_no}"):
-                        st.session_state.pop(deneme_key, None)
-                        st.rerun()
 
 # ------------------------------------------------------------------ Hareketler
-with tab_hareket:
-    cik = kayit.cikislar()
-    tum = kayit.girisler()
+def sayfa_hareketler():
+    sayfa_basligi("Otopark Hareketleri", "Giriş, çıkış ve tahsilat kayıtları")
+    cik, tum = kayit.cikislar(), kayit.girisler()
     odenen = [c for c in cik if c["sonuc"] == "ODENDI"]
-    gise = [c for c in cik if c["sonuc"] == "GISE"]
+    sonradan_odenen = {c["islem_no"] for c in odenen if c["islem_no"]}
+    gise = [c for c in cik if c["sonuc"] == "GISE" and c["islem_no"] not in sonradan_odenen]
     k = st.columns(4)
-    k[0].markdown(kpi("Giriş", len(tum), f"{sum(1 for g in tum if g['durum'] == 'ACIK')} araç içeride"),
+    k[0].markdown(kpi("İçerideki araç", sum(1 for g in tum if g["durum"] == "ACIK"), f"toplam {len(tum)} giriş"),
                   unsafe_allow_html=True)
-    k[1].markdown(kpi("Otomatik çıkış", len(odenen), "HGS ile tahsil edildi"), unsafe_allow_html=True)
-    k[2].markdown(kpi("Gişeye yönlenen", len(gise), "operatör gerektirdi"), unsafe_allow_html=True)
+    k[1].markdown(kpi("Otomatik çıkış", len(odenen),
+                      f"%{100 * len(odenen) / max(1, len(odenen) + len(gise)):.0f} otomatik oran"),
+                  unsafe_allow_html=True)
+    k[2].markdown(kpi("Gişeye yönlenen", len(gise), "personel gerektirdi"), unsafe_allow_html=True)
     k[3].markdown(kpi("HGS tahsilatı", f"{sum(c['tutar'] or 0 for c in odenen):,.0f} TL".replace(",", "."),
-                      f"otomatik oran %{100 * len(odenen) / max(1, len(odenen) + len(gise)):.0f}"),
-                  unsafe_allow_html=True)
-    st.markdown('<div class="sec-title">Çıkış işlemleri</div>', unsafe_allow_html=True)
-    if cik:
-        st.dataframe(pd.DataFrame([{
-            "Zaman": c["cikis_zamani"].replace("T", " ") if c["cikis_zamani"] else "",
-            "Plaka": format_plate(c["plaka"]), "Süre": sure_yazi(c["sure_dk"]) if c["sure_dk"] is not None else "",
-            "Tutar (TL)": c["tutar"], "Sonuç": {"ODENDI": "HGS ile ödendi", "GISE": "Gişeye yönlendirildi"}[c["sonuc"]],
-            "Açıklama": c["aciklama"] or "", "İşlem no": c["islem_no"] or "", "HGS ref": c["hgs_referans"] or "",
-        } for c in cik]), hide_index=True, width="stretch")
+                      "otomatik tahsil edilen"), unsafe_allow_html=True)
+    secim = st.segmented_control("Liste", ["Çıkışlar", "Girişler"], default="Çıkışlar",
+                                 label_visibility="collapsed")
+    if secim == "Girişler":
+        rows = [{"Plaka": format_plate(g["plaka"]), "Giriş zamanı": g["giris_zamani"].replace("T", " "),
+                 "Doğrulama": "Otomatik" if g["dogrulama"] == "otomatik" else "Operatör",
+                 "Durum": "İçeride" if g["durum"] == "ACIK" else "Çıktı"} for g in tum]
     else:
-        st.markdown('<div class="muted">Henüz çıkış işlemi yok.</div>', unsafe_allow_html=True)
-    st.markdown('<div class="sec-title">Giriş kayıtları</div>', unsafe_allow_html=True)
-    if tum:
-        st.dataframe(pd.DataFrame([{"No": g["id"], "Plaka": format_plate(g["plaka"]),
-                                    "Giriş": g["giris_zamani"].replace("T", " "), "Doğrulama": g["dogrulama"],
-                                    "Durum": "İçeride" if g["durum"] == "ACIK" else "Çıktı"} for g in tum]),
-                     hide_index=True, width="stretch")
-    if st.button("Tüm hareket kayıtlarını sil"):
-        kayit.temizle()
-        for k_ in [k_ for k_ in st.session_state if k_.startswith(("hgs_", "gise_", "_giris_islenen", "_cikis"))]:
-            del st.session_state[k_]
-        st.rerun()
+        rows = [{"Çıkış zamanı": (c["cikis_zamani"] or "").replace("T", " "), "Plaka": format_plate(c["plaka"]),
+                 "Kalma süresi": sure_yazi(c["sure_dk"]) if c["sure_dk"] is not None else "",
+                 "Tutar (TL)": c["tutar"], "Sonuç": "HGS ile ödendi" if c["sonuc"] == "ODENDI" else "Gişe",
+                 "Açıklama": c["aciklama"] or ""} for c in cik]
+    if rows:
+        st.dataframe(pd.DataFrame(rows), hide_index=True, width="stretch")
+    else:
+        st.markdown('<div class="empty">Henüz kayıt yok.</div>', unsafe_allow_html=True)
+
+
+# ------------------------------------------------------------------ Ayarlar
+def sayfa_ayarlar():
+    sayfa_basligi("Ayarlar", "Otopark tanımı, tarife ve test ayarları")
+    a = ayar()
+    ilceler = sorted(ILCE_GRUP, key=lambda x: x.translate(str.maketrans("ÇĞİÖŞÜçğıöşü", "CGIOSUcgiosu")))
+
+    with st.form("otopark_form", border=True):
+        st.markdown("##### Otopark")
+        c1, c2, c3 = st.columns([2, 2, 1])
+        ilce = c1.selectbox("İlçe", ilceler, index=ilceler.index(a["ilce"]) if a["ilce"] else None,
+                            placeholder="İlçe seçin")
+        tip = c2.selectbox("Otopark tipi", ["Kapalı otopark", "Açık otopark"],
+                           index=["Kapalı otopark", "Açık otopark"].index(a["tip"]))
+        ucretsiz = c3.number_input("Ücretsiz süre (dk)", 0, 60, int(a["ucretsiz_dk"]), step=5)
+        if st.form_submit_button("Kaydet", type="primary"):
+            kayit.ayar_yaz(ilce=ilce, tip=tip, ucretsiz_dk=int(ucretsiz))
+            st.toast("Otopark ayarları kaydedildi")
+            st.rerun()
+
+    if a["ilce"]:
+        grup = ILCE_GRUP[a["ilce"]]
+        with st.container(border=True):
+            st.markdown(f"##### Tarife · {grup}. grup")
+            st.dataframe(pd.DataFrame([{"Süre": DILIM_ADLARI[i], "Ücret (TL)": d[grup]}
+                                       for i, d in enumerate(OTOPARK_DILIMLERI)]), hide_index=True)
+            st.caption(f"24 saati aşan her tam gün için 12-24 saat ücreti uygulanır. {TARIFE_NOTU}")
+
+    with st.form("test_form", border=True):
+        st.markdown("##### Test ve simülasyon")
+        st.caption("Bu ayarlar yalnızca deneme içindir; sahada zaman kamera kaydından, tahsilat sonucu HGS'den gelir.")
+        hgs = st.selectbox("HGS yanıtı", list(HGS_SENARYO), index=list(HGS_SENARYO).index(a["hgs_senaryo"]))
+        c1, c2 = st.columns(2)
+        gk = c1.selectbox("Giriş zamanı", ZAMAN_SECENEK, index=ZAMAN_SECENEK.index(a["giris_zaman"]))
+        ck = c2.selectbox("Çıkış zamanı", ZAMAN_SECENEK, index=ZAMAN_SECENEK.index(a["cikis_zaman"]))
+        ge = datetime.fromisoformat(a["giris_elle"]) if a["giris_elle"] else datetime.now().replace(second=0)
+        ce = datetime.fromisoformat(a["cikis_elle"]) if a["cikis_elle"] else datetime.now().replace(second=0)
+        d1, t1, d2, t2 = st.columns(4)
+        gd = d1.date_input("Elle giriş tarihi", ge.date(), format="DD.MM.YYYY")
+        gt = t1.time_input("Elle giriş saati", ge.time(), step=60)
+        cd = d2.date_input("Elle çıkış tarihi", ce.date(), format="DD.MM.YYYY")
+        ct = t2.time_input("Elle çıkış saati", ce.time(), step=60)
+        if st.form_submit_button("Kaydet", type="primary"):
+            kayit.ayar_yaz(hgs_senaryo=hgs, giris_zaman=gk, cikis_zaman=ck,
+                           giris_elle=datetime.combine(gd, gt).isoformat(),
+                           cikis_elle=datetime.combine(cd, ct).isoformat())
+            st.toast("Test ayarları kaydedildi")
+            st.rerun()
+
+    with st.container(border=True):
+        st.markdown("##### Kayıtlar")
+        st.caption("Deneme sırasında oluşan tüm giriş ve çıkış kayıtlarını siler.")
+        if st.button("Hareket kayıtlarını temizle"):
+            kayit.temizle()
+            for k_ in [k_ for k_ in st.session_state if k_.startswith(("hgs_", "gise_", "_giris_islenen", "_cikis"))]:
+                del st.session_state[k_]
+            st.toast("Kayıtlar silindi")
+
+
+def model_ozeti():
+    k = st.columns(3)
+    if cur_meta:
+        _rt = cur_meta.get("real_test")
+        if _rt:
+            k[0].markdown(kpi("Gerçek kamera testi", f"%{_rt['ham_dogruluk_esiksiz'] * 100:.0f}",
+                              f"{version} · {_rt['referansli']} görüntü · {cur_meta['trained_at'][:10]}"),
+                          unsafe_allow_html=True)
+        else:
+            k[0].markdown(kpi("Test doğruluğu", f"%{cur_meta['synthetic_test']['plate_acc'] * 100:.0f}",
+                              f"{version} · {cur_meta['trained_at'][:10]}"), unsafe_allow_html=True)
+    k[1].markdown(kpi("Doğrulama kaydı", total_fb, "operatör etiketleri"), unsafe_allow_html=True)
+    k[2].markdown(kpi("Eğitim bekleyen", pending, "yeni etiket"), unsafe_allow_html=True)
+    with st.container(border=True):
+        _real = _real_model_active()
+        st.toggle(f"Her {AUTO_RETRAIN_EVERY} etikette otomatik eğit", value=auto, disabled=_real, key="auto_train")
+        if _real:
+            st.caption("Gerçek veriyle eğitilmiş model aktif. Doğrulamalar biriktirilir, "
+                       "yeniden eğitim gerçek veriyle yerelde yapılır.")
+        elif st.button("Modeli şimdi yeniden eğit", disabled=pending == 0):
+            run_training()
+            st.rerun()
+        st.caption(f"Güven puanı: {HIGH}-100 otomatik kabul · {MID}-{HIGH - 1} kontrol önerilir · "
+                   f"0-{MID - 1} operatör kontrolü.")
+
 
 # ------------------------------------------------------------------ 1) Okuma
-with tab_read:
+def sayfa_okuma():
+    sayfa_basligi("Tekil Plaka Okuma", "Model okuması, güven puanı ve doğrulama")
     files = st.file_uploader("Kamera görüntüsü veya plaka kırpımı yükleyin (birden fazla seçilebilir)",
                              type=["jpg", "jpeg", "png", "bmp"], accept_multiple_files=True)
     inputs = [(f.name, f.getvalue()) for f in (files or [])]
@@ -697,7 +751,8 @@ with tab_read:
         st.rerun()
 
 # ------------------------------------------------------------------ Toplu test
-with tab_batch:
+def sayfa_toplu():
+    sayfa_basligi("Toplu Test", "Çok sayıda görüntüde okuma ve doğruluk ölçümü")
     import io as _io
     import zipfile as _zip
     from plaka.batch import run as batch_run, summarize as batch_summary, to_excel as batch_excel
@@ -743,7 +798,8 @@ with tab_batch:
                            mime="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")
 
 # ------------------------------------------------------------------ 2) Doğrulama kayıtları
-with tab_fb:
+def sayfa_dogrulama():
+    sayfa_basligi("Doğrulama Kayıtları", "Operatörün işaretlediği okumalar")
     fb = load_feedback()
     if not fb:
         st.markdown('<div class="muted" style="padding:28px 0">Henüz doğrulama kaydı yok. Plaka Okuma ekranında '
@@ -767,7 +823,9 @@ with tab_fb:
             "model_version": "Model"})
 
 # ------------------------------------------------------------------ 3) Model performansı
-with tab_perf:
+def sayfa_model():
+    sayfa_basligi("Model Durumu", "Aktif model, eğitim ve sürüm geçmişi")
+    model_ozeti()
     fb = pd.DataFrame(load_feedback())
     st.markdown('<div class="sec-title">Güven puanı ne kadar güvenilir?</div>', unsafe_allow_html=True)
     st.markdown('<div class="muted">Her güven aralığında, okumaların gerçekte ne kadarının doğru çıktığı. '
@@ -818,3 +876,27 @@ with tab_perf:
         (MODELS_DIR / "current.txt").write_text(sel)
         get_reader.clear()
         st.rerun()
+
+
+# ------------------------------------------------------------------ gezinme
+PAGE_AYAR = st.Page(sayfa_ayarlar, title="Ayarlar", icon=":material/settings:", url_path="ayarlar")
+sayfalar = {
+    "Otopark": [
+        st.Page(sayfa_giris, title="Araç Girişi", icon=":material/login:", url_path="giris", default=True),
+        st.Page(sayfa_cikis, title="Araç Çıkışı", icon=":material/logout:", url_path="cikis"),
+        st.Page(sayfa_hareketler, title="Hareketler", icon=":material/receipt_long:", url_path="hareketler"),
+    ],
+    "Plaka Modeli": [
+        st.Page(sayfa_okuma, title="Tekil Okuma", icon=":material/document_scanner:", url_path="okuma"),
+        st.Page(sayfa_toplu, title="Toplu Test", icon=":material/fact_check:", url_path="toplu-test"),
+        st.Page(sayfa_dogrulama, title="Doğrulama Kayıtları", icon=":material/rule:", url_path="dogrulama"),
+        st.Page(sayfa_model, title="Model Durumu", icon=":material/monitoring:", url_path="model"),
+    ],
+    "Yönetim": [PAGE_AYAR],
+}
+with st.sidebar:
+    st.markdown(f'<div class="side-brand">İSPARK<br><span>Plaka Doğrulama ve HGS Çıkış</span></div>',
+                unsafe_allow_html=True)
+st.navigation(sayfalar).run()
+with st.sidebar:
+    st.caption(f"Model {version} · Tarife {TARIFE_DONEMI}")

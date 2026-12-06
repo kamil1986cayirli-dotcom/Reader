@@ -28,14 +28,16 @@ python -m plaka.train              # ilk model
 
 ## Arayüz
 
-| Sekme | İçerik |
-|---|---|
-| Giriş | Giriş kamerası görüntüsü okunur. PTS ve model aynı plakayı okursa giriş kaydı otomatik açılır; farklıysa kayıt operatör onayına düşer. Giriş zamanı dosya adındaki kamera zamanından, o anki saatten veya elle alınır. |
-| Çıkış ve HGS | Çıkış görüntüsü okunur ve doğrulanır, açık giriş kaydıyla eşleştirilir, kalma süresi ve ücret İSPARK 2026 tarifesinden (ilçe grubu ve otopark tipine göre) hesaplanır, HGS'ye tahsilat isteği gönderilir. Ödeme alınınca bariyer açılır ve çıkış fişi oluşur. Doğrulanamayan okuma, giriş kaydı olmayan araç veya HGS reddi gişeye yönlendirilir. |
-| Hareketler | Giriş ve çıkış kayıtları, otomatik çıkış oranı ve HGS tahsilat toplamı. |
-| Plaka Okuma | Tekil okuma, güven puanı, karakter bazında güven ve doğrulama (Doğru / Yanlış). |
-| Toplu Test | Çok sayıda görüntüde okuma ve doğruluk ölçümü, Excel çıktısı. |
-| Doğrulama Kayıtları / Model Performansı | Etiketler, sürüm geçmişi, geri dönüş. |
+Uygulama sol menüde üç bölüme ayrılmıştır. Operasyon ekranlarında ayar bulunmaz; otopark tanımı,
+tarife ve test seçenekleri yalnızca Ayarlar sayfasından değiştirilir.
+
+| Bölüm | Sayfa | İçerik |
+|---|---|---|
+| Otopark | Araç Girişi | Giriş görüntüsü okunur. PTS ve model aynı okursa giriş kaydı otomatik açılır; farklıysa operatör plakayı teyit edip girişi açar. |
+| Otopark | Araç Çıkışı | Çıkış görüntüsü doğrulanır, giriş kaydıyla eşleştirilir, ücret hesaplanır ve HGS'den tahsil edilir. Sonuç ekranın üstünde tek satırda görünür: "Ödeme alındı" veya "Gişeye yönlendirildi". |
+| Otopark | Hareketler | İçerideki araç, otomatik çıkış oranı, gişeye yönlenen araç ve HGS tahsilat toplamı; giriş ve çıkış listeleri. |
+| Plaka Modeli | Tekil Okuma, Toplu Test, Doğrulama Kayıtları, Model Durumu | Modelin okuma, ölçüm, etiketleme ve sürüm yönetimi ekranları. |
+| Yönetim | Ayarlar | Otopark ilçesi ve tipi, ücretsiz süre, tarife tablosu, test ayarları (HGS yanıtı, giriş/çıkış zamanı) ve kayıtların temizlenmesi. |
 
 HGS entegrasyonu şu an `otopark.py` içindeki `HGSSimulasyon` sınıfıyla taklit edilir. Canlı geçişte
 aynı `tahsil_et(plaka, tutar, islem_no, otopark_kodu)` imzasını uygulayan bir istemci yazılması yeterlidir.
