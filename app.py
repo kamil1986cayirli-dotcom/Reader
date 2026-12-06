@@ -79,11 +79,11 @@ HIGH, MID = 90, 70
 st.markdown("""
 <style>
 #MainMenu, footer {visibility: hidden;}
-.block-container {padding-top: 1.2rem; max-width: 1280px;}
+.block-container {padding-top: 3.5rem; max-width: 1280px;}
 .app-header {border-bottom: 1px solid #e5e7eb; padding: 4px 0 14px; margin-bottom: 18px;
   display: flex; gap: 8px; align-items: flex-end; flex-wrap: wrap;}
 .app-header > div:first-child {flex: 1; min-width: 240px;}
-.app-header h1 {font-size: 1.5rem; margin: 0; padding: 0; font-weight: 650; color: #0f2747;}
+.app-header h1 {font-size: 1.5rem; margin: 0; padding: 0; font-weight: 650; color: inherit; line-height: 1.3;}
 .app-header p {margin: 2px 0 0; color: #6b7280; font-size: .88rem;}
 .badge {background: #eef2f7; border-radius: 999px; padding: 4px 12px; font-size: .78rem; color: #0f2747;
   white-space: nowrap;}
@@ -439,6 +439,8 @@ def sayfa_giris():
                                     "Giriş zamanı": a["giris_zamani"].replace("T", " "),
                                     "Doğrulama": "Otomatik" if a["dogrulama"] == "otomatik" else "Operatör"}
                                    for a in acik]), hide_index=True, width="stretch")
+    else:
+        st.caption("Şu an içeride kayıtlı araç yok.")
 
 
 # ------------------------------------------------------------------ Çıkış
@@ -480,8 +482,17 @@ def sayfa_cikis():
     sayfa_basligi("Araç Çıkışı ve HGS Tahsilat", "Çıkış okuması, ücret hesabı ve HGS ile otomatik tahsilat")
     a = ayar()
     if not a["ilce"]:
-        st.warning("Bu ekranı kullanmadan önce otoparkı tanımlayın.")
-        st.page_link(PAGE_AYAR, label="Ayarlar sayfasına git", icon=":material/settings:")
+        ilceler = sorted(ILCE_GRUP, key=lambda x: x.translate(str.maketrans("ÇĞİÖŞÜçğıöşü", "CGIOSUcgiosu")))
+        with st.container(border=True):
+            st.markdown("##### Bu çıkış hangi otoparka ait?")
+            st.caption("Ücret, otoparkın ilçe grubuna ve tipine göre hesaplanır. Bu seçim bir kez yapılır; "
+                       "daha sonra Ayarlar sayfasından değiştirilebilir.")
+            c1, c2, c3 = st.columns([3, 2, 1], vertical_alignment="bottom")
+            ilce = c1.selectbox("İlçe", ilceler, index=None, placeholder="İlçe seçin")
+            tip = c2.selectbox("Otopark tipi", ["Kapalı otopark", "Açık otopark"])
+            if c3.button("Devam", type="primary", disabled=ilce is None, width="stretch"):
+                kayit.ayar_yaz(ilce=ilce, tip=tip)
+                st.rerun()
         return
     f = st.file_uploader("Çıkış kamerası görüntüsü", type=["jpg", "jpeg", "png", "bmp"], key="cikis_up",
                          label_visibility="collapsed")
@@ -956,9 +967,7 @@ sayfalar = {
     ],
     "Yönetim": [PAGE_AYAR],
 }
+nav = st.navigation(sayfalar)
 with st.sidebar:
-    st.markdown(f'<div class="side-brand">İSPARK<br><span>Plaka Doğrulama ve HGS Çıkış</span></div>',
-                unsafe_allow_html=True)
-st.navigation(sayfalar).run()
-with st.sidebar:
-    st.caption(f"Model {version} · Tarife {TARIFE_DONEMI}")
+    st.caption(f"İSPARK · Plaka Doğrulama ve HGS Çıkış  \nPlaka modeli {version} · Tarife {TARIFE_DONEMI}")
+nav.run()
