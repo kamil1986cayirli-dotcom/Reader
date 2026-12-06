@@ -1,7 +1,10 @@
+# Model bu sürümlerle eğitildi. numpy, scikit-learn ve OpenCV sürümleri değişirse
+# görüntü işleme ve sınıflandırma sonuçları farklılaşabilir; sürümler sabit tutulmalı.
 streamlit>=1.50
-opencv-contrib-python-headless>=4.9
-scikit-learn>=1.5
-numpy>=1.26
+numpy==2.5.3
+scikit-learn==1.9.1
+scipy==1.18.1
+joblib==1.6.0
+opencv-contrib-python-headless==5.0.0.93
 pandas>=2.1
 pillow>=10.0
-joblib>=1.3
