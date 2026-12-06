@@ -1,11 +1,11 @@
-"""İSPARK Plaka Tanıma — Streamlit arayüzü
+"""İSPARK otopark giriş / çıkış ve HGS tahsilat arayüzü (Streamlit).
 
-Çalıştırma:  streamlit run app.py
+Çalıştırma: streamlit run app.py
+Sayfalar: Otopark (giriş, çıkış, hareketler), Plaka Modeli (okuma, test, doğrulama, model), Yönetim (ayarlar).
 """
 import hashlib
 import html
 import json
-import random
 import shutil
 import time
 from datetime import datetime
@@ -60,20 +60,20 @@ def _restore_layout():
 
 _restore_layout()
 
-from plaka.config import AUTO_RETRAIN_EVERY, FEEDBACK_DIR, MODELS_DIR, SYNTH_DIR  # noqa: E402
+from plaka.config import AUTO_RETRAIN_EVERY, FEEDBACK_DIR, MODELS_DIR  # noqa: E402
 from plaka.pipeline import draw_result, draw_segments, format_plate, is_valid_plate, fuse_decision  # noqa: E402
 from plaka.realdata import parse_name  # noqa: E402
 from plaka.arac_tipi import (ARAC_TIPLERI, GUVEN_ESIGI, AracTipiTahminci, egit as arac_tipi_egit,  # noqa: E402
                              etiket_kaydet as arac_tipi_etiket_kaydet, plaka_kutusu)
-from plaka.otopark import (otopark_listesi, DILIM_ADLARI, ILCE_GRUP, OTOPARK_DILIMLERI, TARIFE_DONEMI, TARIFE_NOTU,  # noqa: E402
-                           HGSHatasi, HGSSimulasyon, Kayitlar, islem_no_uret, kamera_zamani, sure_yazi,
+from plaka.otopark import (otopark_listesi, DILIM_ADLARI, OTOPARK_DILIMLERI, TARIFE_DONEMI, TARIFE_NOTU,  # noqa: E402
+                           HGSHatasi, hgs_canli_mi, hgs_istemcisi, Kayitlar, islem_no_uret, kamera_zamani, sure_yazi,
                            ucret_hesapla)
 from plaka.train import (append_feedback, current_version, list_versions,  # noqa: E402
-                         load_feedback, load_reader, load_synthetic, train)
+                         load_feedback, load_reader, train)
 
 LOGO = Path(__file__).resolve().parent / "ispark_logo.png"  # kurumsal logo dosyası (repo kökü)
 st.set_page_config(page_title="İSPARK Plaka Doğrulama ve HGS Çıkış",
-                   page_icon=str(LOGO) if LOGO.exists() else "🅿️", layout="wide")
+                   page_icon=str(LOGO) if LOGO.exists() else None, layout="wide")
 if LOGO.exists():
     st.logo(str(LOGO), size="large")
 
@@ -136,15 +136,6 @@ st.markdown("""
 .kpi .v {font-size: 1.6rem; font-weight: 700; margin-top: 2px;}
 .kpi .s {font-size: .72rem; color: #6b7280;}
 .muted {color: #6b7280; font-size: .82rem;}
-.ok {color: #15803d; font-weight: 600;}
-.bad {color: #b91c1c; font-weight: 600;}
-.step {display: flex; gap: 12px; align-items: flex-start; padding: 10px 12px; margin: 6px 0;
-       border: 1px solid #e5e7eb; border-radius: 8px; background: #fff;}
-.step .ico {width: 26px; height: 26px; border-radius: 50%; display: flex; align-items: center;
-            justify-content: center; font-weight: 700; flex: none; background: #f3f4f6; color: #6b7280;}
-.step.ok .ico {background: #dcfce7; color: #15803d;}
-.step.bad .ico {background: #fee2e2; color: #b91c1c;}
-.step.bad {border-color: #fecaca;}
 table.fis {width: 100%; border-collapse: collapse; font-size: .9rem;}
 table.fis td {padding: 6px 4px; border-bottom: 1px solid #e5e7eb;}
 table.fis td:first-child {color: #6b7280; width: 40%;}
@@ -159,12 +150,14 @@ def get_reader(version):
     return reader
 
 
+ARAC_ETIKET_DIR = FEEDBACK_DIR.parent / "arac_tipi"
+# Arayüzden yeniden eğitilen araç tipi modeli veri klasörüne yazılır (kalıcı); yoksa paketle gelen model kullanılır.
+ARAC_MODEL_YOLU = ARAC_ETIKET_DIR / "arac_tipi.joblib"
+
+
 @st.cache_resource
 def get_arac_tahminci():
-    return AracTipiTahminci(MODELS_DIR / "arac_tipi.joblib")
-
-
-ARAC_ETIKET_DIR = FEEDBACK_DIR.parent / "arac_tipi"
+    return AracTipiTahminci(ARAC_MODEL_YOLU if ARAC_MODEL_YOLU.exists() else MODELS_DIR / "arac_tipi.joblib")
 
 
 @st.cache_resource
@@ -335,7 +328,9 @@ def sayfa_basligi(baslik, alt=""):
     rozet = []
     if a["otopark"]:
         rozet.append(f'{html.escape(a["park_adi"])} · {a["grup"]}. grup')
-    if a["hgs_senaryo"] != "Başarılı" or a["cikis_zaman_kaynagi"] != ZAMAN_SECENEK[0] or a["giris_zaman_kaynagi"] != ZAMAN_SECENEK[0]:
+    test_hgs = not hgs_canli_mi() and a["hgs_senaryo"] != "Başarılı"
+    test_zaman = any(a[k] != ZAMAN_SECENEK[0] for k in ("giris_zaman_kaynagi", "cikis_zaman_kaynagi"))
+    if test_hgs or test_zaman:
         rozet.append("Test ayarı açık")
     st.markdown(f'<div class="app-header"><div><h1>{baslik}</h1><p>{alt}</p></div>'
                 + "".join(f'<div class="badge{" test" if r.startswith("Test") else ""}">{r}</div>' for r in rozet)
@@ -509,7 +504,7 @@ def hgs_tahsil(o, giris, plaka, gz, cz, dakika, tutar, a, dosya):
     if tutar == 0:
         kayit.cikis_ekle(**ortak, hgs_durum="UCRETSIZ", sonuc="ODENDI", aciklama="Ücretsiz süre içinde çıkış")
         return
-    hgs = HGSSimulasyon(HGS_SENARYO[a["hgs_senaryo"]])
+    hgs = hgs_istemcisi(HGS_SENARYO[a["hgs_senaryo"]])
     cevap, hata = None, None
     with st.status("HGS'ye tahsilat isteği gönderiliyor...", expanded=True) as s:
         for deneme in (1, 2):
@@ -711,7 +706,10 @@ def sayfa_ayarlar():
     with st.form("test_form", border=True):
         st.markdown("##### Test ve simülasyon")
         st.caption("Bu ayarlar yalnızca deneme içindir; sahada zaman kamera kaydından, tahsilat sonucu HGS'den gelir.")
-        hgs = st.selectbox("HGS yanıtı", list(HGS_SENARYO), index=list(HGS_SENARYO).index(a["hgs_senaryo"]))
+        hgs = st.selectbox("HGS yanıtı (simülasyon)", list(HGS_SENARYO), disabled=hgs_canli_mi(),
+                           index=list(HGS_SENARYO).index(a["hgs_senaryo"]))
+        if hgs_canli_mi():
+            st.caption("HGS canlı modda; tahsilat sonucu HGS servisinden gelir.")
         c1, c2 = st.columns(2)
         gk = c1.selectbox("Giriş zamanı", ZAMAN_SECENEK, index=ZAMAN_SECENEK.index(a["giris_zaman_kaynagi"]))
         ck = c2.selectbox("Çıkış zamanı", ZAMAN_SECENEK, index=ZAMAN_SECENEK.index(a["cikis_zaman_kaynagi"]))
@@ -779,7 +777,7 @@ def model_ozeti():
         st.caption(f"Toplanan etiket: {sayi}")
         if st.button("Araç tipi modelini eğit", disabled=sayi == 0):
             with st.spinner("Eğitiliyor..."):
-                r = arac_tipi_egit(ARAC_ETIKET_DIR, MODELS_DIR / "arac_tipi.joblib")
+                r = arac_tipi_egit(ARAC_ETIKET_DIR, ARAC_MODEL_YOLU)
             get_arac_tahminci.clear()
             (st.success if r["devrede"] else st.warning)(
                 "Model devreye alındı." if r["devrede"] else r.get("neden", "Devreye alınmadı."))

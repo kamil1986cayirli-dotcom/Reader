@@ -11,6 +11,7 @@ arayüzü (tahsil_et) uygulayan bir istemci yazılıp devreye alınması yeterli
 """
 import hashlib
 import json
+import os
 import math
 import sqlite3
 import time
@@ -152,6 +153,52 @@ class HGSSimulasyon:
             cevap.update(durum="ONAY", kod="0000", mesaj="Tahsilat başarılı",
                          hgs_referans="HGS" + uuid.uuid4().hex[:10].upper())
         return cevap
+
+
+class HGSServisi:
+    """Canlı HGS tahsilat istemcisi.
+
+    Uç nokta, kimlik doğrulama ve alan adları HGS hizmet sağlayıcısının entegrasyon dokümanına göre
+    düzenlenmelidir. Uygulamanın beklediği sözleşme şudur: tahsil_et() bir sözlük döndürür;
+    'durum' alanı 'ONAY' ise ödeme alınmıştır, 'hgs_referans' ve 'mesaj' alanları kayda yazılır.
+    Yanıt gelmezse HGSHatasi fırlatılır; aynı islem_no ile tekrar denenir (HGS tarafı mükerrer
+    işlem numarasını tekrar çekmemelidir).
+    """
+
+    def __init__(self, url, anahtar, zaman_asimi=10):
+        self.url = url.rstrip("/")
+        self.anahtar = anahtar
+        self.zaman_asimi = zaman_asimi
+
+    def tahsil_et(self, plaka, tutar, islem_no, otopark_kodu):
+        import urllib.error
+        import urllib.request
+        govde = json.dumps({"islemNo": islem_no, "plaka": plaka, "tutar": tutar, "paraBirimi": "TRY",
+                            "otoparkKodu": otopark_kodu}).encode()
+        istek = urllib.request.Request(f"{self.url}/tahsilat", data=govde, method="POST",
+                                       headers={"Content-Type": "application/json",
+                                                "Authorization": f"Bearer {self.anahtar}"})
+        try:
+            with urllib.request.urlopen(istek, timeout=self.zaman_asimi) as y:
+                ham = json.loads(y.read())
+        except (urllib.error.URLError, TimeoutError) as e:
+            raise HGSHatasi(f"HGS servisine ulaşılamadı: {e}") from e
+        return {"islem_no": islem_no, "plaka": plaka, "tutar": tutar, "otopark_kodu": otopark_kodu,
+                "durum": "ONAY" if ham.get("basarili") else "RED", "kod": ham.get("kod"),
+                "mesaj": ham.get("mesaj"), "hgs_referans": ham.get("referansNo"),
+                "zaman": _simdi().isoformat(timespec="seconds")}
+
+
+def hgs_istemcisi(senaryo="basarili"):
+    """HGS_MOD=canli ise canlı istemci (HGS_URL, HGS_ANAHTAR), aksi halde simülasyon."""
+    if os.environ.get("HGS_MOD", "simulasyon") == "canli":
+        return HGSServisi(os.environ["HGS_URL"], os.environ.get("HGS_ANAHTAR", ""),
+                          int(os.environ.get("HGS_ZAMAN_ASIMI", "10")))
+    return HGSSimulasyon(senaryo)
+
+
+def hgs_canli_mi():
+    return os.environ.get("HGS_MOD", "simulasyon") == "canli"
 
 
 def islem_no_uret(giris_id, plaka):
