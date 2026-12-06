@@ -70,7 +70,11 @@ from plaka.otopark import (DILIM_ADLARI, ILCE_GRUP, OTOPARK_DILIMLERI, TARIFE_DO
 from plaka.train import (append_feedback, current_version, list_versions,  # noqa: E402
                          load_feedback, load_reader, load_synthetic, train)
 
-st.set_page_config(page_title="İSPARK Plaka Doğrulama ve HGS Çıkış", page_icon="🅿️", layout="wide")
+LOGO = Path(__file__).resolve().parent / "ispark_logo.png"  # kurumsal logo dosyası (repo kökü)
+st.set_page_config(page_title="İSPARK Plaka Doğrulama ve HGS Çıkış",
+                   page_icon=str(LOGO) if LOGO.exists() else "🅿️", layout="wide")
+if LOGO.exists():
+    st.logo(str(LOGO), size="large")
 
 # Güven eşikleri (gerçek veriyle yeniden belirlenecek)
 HIGH, MID = 90, 70
@@ -80,15 +84,15 @@ st.markdown("""
 <style>
 #MainMenu, footer {visibility: hidden;}
 .block-container {padding-top: 3.5rem; max-width: 1280px;}
-.app-header {border-bottom: 1px solid #e5e7eb; padding: 4px 0 14px; margin-bottom: 18px;
-  display: flex; gap: 8px; align-items: flex-end; flex-wrap: wrap;}
+.app-header {background: #111111; border-left: 8px solid #FFDA00; border-radius: 10px; padding: 16px 22px;
+  margin-bottom: 20px; display: flex; gap: 8px; align-items: center; flex-wrap: wrap;}
 .app-header > div:first-child {flex: 1; min-width: 240px;}
-.app-header h1 {font-size: 1.5rem; margin: 0; padding: 0; font-weight: 650; color: inherit; line-height: 1.3;}
-.app-header p {margin: 2px 0 0; color: #6b7280; font-size: .88rem;}
-.badge {background: #eef2f7; border-radius: 999px; padding: 4px 12px; font-size: .78rem; color: #0f2747;
-  white-space: nowrap;}
-.side-brand {font-weight: 700; color: #0f2747; font-size: 1.05rem; line-height: 1.2; margin: -8px 0 8px;}
-.side-brand span {font-weight: 500; color: #6b7280; font-size: .8rem;}
+.app-header h1 {font-size: 1.45rem; margin: 0; padding: 0; font-weight: 700; color: #ffffff; line-height: 1.3;}
+.app-header p {margin: 3px 0 0; color: #d4d4d4; font-size: .88rem;}
+.badge {background: #FFDA00; border-radius: 999px; padding: 4px 12px; font-size: .78rem; color: #111111;
+  font-weight: 600; white-space: nowrap;}
+.badge.test {background: #ffffff; color: #b45309;}
+[data-testid="stSidebar"] {border-right: 4px solid #FFDA00;}
 .banner {border-radius: 10px; padding: 14px 18px; margin: 4px 0 14px; border-left: 6px solid;}
 .banner .b1 {font-size: 1.15rem; font-weight: 700;}
 .banner .b2 {font-size: .88rem; margin-top: 2px;}
@@ -123,8 +127,10 @@ st.markdown("""
 .chip {border: 1px solid #d9dde3; border-radius: 6px; width: 40px; text-align: center; padding: 4px 0 3px;}
 .chip b {display: block; font-size: 1.05rem;}
 .chip span {font-size: .66rem; font-weight: 600;}
-.sec-title {font-size: .72rem; text-transform: uppercase; letter-spacing: .08em; color: #6b7280; font-weight: 650; margin: 14px 0 4px;}
-.kpi {border: 1px solid #e3e6ea; border-radius: 10px; padding: 14px 16px;}
+.sec-title {font-size: .72rem; text-transform: uppercase; letter-spacing: .08em; color: #111111; font-weight: 700;
+  margin: 16px 0 6px; padding-left: 8px; border-left: 3px solid #FFDA00;}
+.kpi {border: 1px solid #e3e6ea; border-top: 4px solid #FFDA00; border-radius: 10px; padding: 12px 16px;
+  background: #ffffff;}
 .kpi .l {font-size: .75rem; color: #6b7280;}
 .kpi .v {font-size: 1.6rem; font-weight: 700; margin-top: 2px;}
 .kpi .s {font-size: .72rem; color: #6b7280;}
@@ -296,7 +302,8 @@ def sayfa_basligi(baslik, alt=""):
     if a["hgs_senaryo"] != "Başarılı" or a["cikis_zaman"] == ZAMAN_SECENEK[2]:
         rozet.append("Test ayarı açık")
     st.markdown(f'<div class="app-header"><div><h1>{baslik}</h1><p>{alt}</p></div>'
-                + "".join(f'<div class="badge">{r}</div>' for r in rozet) + "</div>", unsafe_allow_html=True)
+                + "".join(f'<div class="badge{" test" if r.startswith("Test") else ""}">{r}</div>' for r in rozet)
+                + "</div>", unsafe_allow_html=True)
 
 
 def oku_ve_dogrula(name, data, pts_elle=""):
