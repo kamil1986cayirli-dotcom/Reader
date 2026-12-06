@@ -1,0 +1,1418 @@
+[
+ {
+  "parkID": 3068,
+  "parkName": "15 Temmuz Şehitler Meydanı Zeminaltı Otoparkı",
+  "district": "ÜMRANİYE",
+  "parkType": "KAPALI OTOPARK"
+ },
+ {
+  "parkID": 2338,
+  "parkName": "19 Mayıs Açık",
+  "district": "ŞİŞLİ",
+  "parkType": "AÇIK OTOPARK"
+ },
+ {
+  "parkID": 1751,
+  "parkName": "4.Levent PD Açık Otoparkı",
+  "district": "KAĞITHANE",
+  "parkType": "AÇIK OTOPARK"
+ },
+ {
+  "parkID": 3328,
+  "parkName": "4.Levent Servis ve Turizm Araçları Açık Otoparkı",
+  "district": "ŞİŞLİ",
+  "parkType": "AÇIK OTOPARK"
+ },
+ {
+  "parkID": 3412,
+  "parkName": "5. Levent Gaziosmanpaşa Adliyesi Yanı Açık Otoparkı",
+  "district": "EYÜP",
+  "parkType": "AÇIK OTOPARK"
+ },
+ {
+  "parkID": 2452,
+  "parkName": "Acıbadem Açık Otoparkı",
+  "district": "ÜSKÜDAR",
+  "parkType": "AÇIK OTOPARK"
+ },
+ {
+  "parkID": 1663,
+  "parkName": "Akasyalı Sokak Tenis Kulubü Önü 2",
+  "district": "BEŞİKTAŞ",
+  "parkType": "YOL ÜSTÜ"
+ },
+ {
+  "parkID": 828,
+  "parkName": "Akdeniz Caddesi 4",
+  "district": "FATİH",
+  "parkType": "YOL ÜSTÜ"
+ },
+ {
+  "parkID": 1913,
+  "parkName": "Alibeyköy Cep Otogarı Açık Otoparkı",
+  "district": "EYÜP",
+  "parkType": "AÇIK OTOPARK"
+ },
+ {
+  "parkID": 1912,
+  "parkName": "Alibeyköy Cep Otogarı Otobüs Otoparkı",
+  "district": "EYÜP",
+  "parkType": "AÇIK OTOPARK"
+ },
+ {
+  "parkID": 2562,
+  "parkName": "Alibeyköy Yeşiltepe Zemin Altı Otoparkı",
+  "district": "EYÜP",
+  "parkType": "KAPALI OTOPARK"
+ },
+ {
+  "parkID": 3201,
+  "parkName": "Altınboynuz Sosyal Tesisleri",
+  "district": "EYÜP",
+  "parkType": "AÇIK OTOPARK"
+ },
+ {
+  "parkID": 758,
+  "parkName": "Arap Camii Açık Otoparkı",
+  "district": "BEYOĞLU",
+  "parkType": "AÇIK OTOPARK"
+ },
+ {
+  "parkID": 1963,
+  "parkName": "Aras Sokak 1",
+  "district": "BÜYÜKÇEKMECE",
+  "parkType": "YOL ÜSTÜ"
+ },
+ {
+  "parkID": 2802,
+  "parkName": "Arnavutköy Zemin Altı Otoparkı",
+  "district": "ARNAVUTKÖY",
+  "parkType": "KAPALI OTOPARK"
+ },
+ {
+  "parkID": 1797,
+  "parkName": "Ataköy Atrium AVM",
+  "district": "BAKIRKÖY",
+  "parkType": "AÇIK OTOPARK"
+ },
+ {
+  "parkID": 2824,
+  "parkName": "Ataköy Metro Durağı Yanı PD Zemin Altı Otoparkı",
+  "district": "BAKIRKÖY",
+  "parkType": "KAPALI OTOPARK"
+ },
+ {
+  "parkID": 3087,
+  "parkName": "Atatürk Kent Ormanı Otoparkı",
+  "district": "SARIYER",
+  "parkType": "AÇIK OTOPARK"
+ },
+ {
+  "parkID": 2243,
+  "parkName": "Avcılar Denizköşkler Toplantı ve Davet Salonu Açık Otoparkı",
+  "district": "AVCILAR",
+  "parkType": "AÇIK OTOPARK"
+ },
+ {
+  "parkID": 1088,
+  "parkName": "Avcılar İdo",
+  "district": "AVCILAR",
+  "parkType": "AÇIK OTOPARK"
+ },
+ {
+  "parkID": 2885,
+  "parkName": "Azapkapı Haliç Metro Otoparkı",
+  "district": "ŞİŞLİ",
+  "parkType": "AÇIK OTOPARK"
+ },
+ {
+  "parkID": 2455,
+  "parkName": "Azerbaycan Dostluk Parkı Zemin Altı Otoparkı",
+  "district": "BAĞCILAR",
+  "parkType": "KAPALI OTOPARK"
+ },
+ {
+  "parkID": 2965,
+  "parkName": "Bağcılar Çolakoğlu Zemin Altı Otoparkı",
+  "district": "BAĞCILAR",
+  "parkType": "KAPALI OTOPARK"
+ },
+ {
+  "parkID": 2576,
+  "parkName": "Bağcılar Demirkapı Zemin Altı Otoparkı",
+  "district": "BAĞCILAR",
+  "parkType": "KAPALI OTOPARK"
+ },
+ {
+  "parkID": 3036,
+  "parkName": "Bağcılar Devlet Hastanesi Yanı Zeminaltı Otoparkı",
+  "district": "BAĞCILAR",
+  "parkType": "KAPALI OTOPARK"
+ },
+ {
+  "parkID": 3071,
+  "parkName": "Bağcılar Emniyet Müdürlüğü Yanı Açık Otoparkı",
+  "district": "BAĞCILAR",
+  "parkType": "AÇIK OTOPARK"
+ },
+ {
+  "parkID": 2873,
+  "parkName": "Bağcılar Göztepe Zemin Altı",
+  "district": "BAĞCILAR",
+  "parkType": "KAPALI OTOPARK"
+ },
+ {
+  "parkID": 3187,
+  "parkName": "Bağcılar Hürriyet Mahallesi Zemin Altı Otoparkı",
+  "district": "BAĞCILAR",
+  "parkType": "KAPALI OTOPARK"
+ },
+ {
+  "parkID": 2916,
+  "parkName": "Bağcılar Kent Meydanı PD Zemin Altı Otoparkı",
+  "district": "BAĞCILAR",
+  "parkType": "KAPALI OTOPARK"
+ },
+ {
+  "parkID": 3261,
+  "parkName": "Bağcılar Yenimahalle Zemin Altı Otoparkı",
+  "district": "BAĞCILAR",
+  "parkType": "KAPALI OTOPARK"
+ },
+ {
+  "parkID": 2820,
+  "parkName": "Bağcılar Yıldıztepe Katlı Otoparkı",
+  "district": "BAĞCILAR",
+  "parkType": "KAPALI OTOPARK"
+ },
+ {
+  "parkID": 3447,
+  "parkName": "Bahçelievler 23 Nisan Milli Egemenlik Zeminaltı Otoparkı",
+  "district": "BAHÇELİEVLER",
+  "parkType": "KAPALI OTOPARK"
+ },
+ {
+  "parkID": 2993,
+  "parkName": "Bahçelievler Cumhuriyet Zeminaltı Otoparkı",
+  "district": "BAHÇELİEVLER",
+  "parkType": "KAPALI OTOPARK"
+ },
+ {
+  "parkID": 2969,
+  "parkName": "Bahçelievler Devlet Hastanesi Yanı Katlı Otoparkı",
+  "district": "BAHÇELİEVLER",
+  "parkType": "KAPALI OTOPARK"
+ },
+ {
+  "parkID": 3051,
+  "parkName": "Bahçelievler Zafer Mh. Zeminaltı Otoparkı",
+  "district": "BAHÇELİEVLER",
+  "parkType": "KAPALI OTOPARK"
+ },
+ {
+  "parkID": 3236,
+  "parkName": "Bahçeşehir Gölet Açık Otoparkı",
+  "district": "BAŞAKŞEHİR",
+  "parkType": "AÇIK OTOPARK"
+ },
+ {
+  "parkID": 1465,
+  "parkName": "Bakırköy İdo Açık Otoparkı",
+  "district": "BAKIRKÖY",
+  "parkType": "AÇIK OTOPARK"
+ },
+ {
+  "parkID": 1104,
+  "parkName": "Balmumcu Katlı Otoparkı",
+  "district": "BEŞİKTAŞ",
+  "parkType": "KAPALI OTOPARK"
+ },
+ {
+  "parkID": 2350,
+  "parkName": "Bayrampaşa Adapark Katlı Otoparkı",
+  "district": "BAYRAMPAŞA",
+  "parkType": "KAPALI OTOPARK"
+ },
+ {
+  "parkID": 2892,
+  "parkName": "Bayrampaşa Altıntepsi Zemin  Altı Otoparkı",
+  "district": "BAYRAMPAŞA",
+  "parkType": "KAPALI OTOPARK"
+ },
+ {
+  "parkID": 2909,
+  "parkName": "Bayrampaşa Atatürk Parkı  Zemin Altı Otoparkı",
+  "district": "BAYRAMPAŞA",
+  "parkType": "KAPALI OTOPARK"
+ },
+ {
+  "parkID": 3301,
+  "parkName": "Bayrampaşa Kocatepe Mahallesi Zemin Altı Otoparkı",
+  "district": "BAYRAMPAŞA",
+  "parkType": "KAPALI OTOPARK"
+ },
+ {
+  "parkID": 2053,
+  "parkName": "Bayrampaşa Muratpaşa Yer Altı Otoparkı",
+  "district": "BAYRAMPAŞA",
+  "parkType": "KAPALI OTOPARK"
+ },
+ {
+  "parkID": 3175,
+  "parkName": "Bayrampaşa Spor Kompleksi Zemin Altı Otoparkı",
+  "district": "BAYRAMPAŞA",
+  "parkType": "KAPALI OTOPARK"
+ },
+ {
+  "parkID": 3382,
+  "parkName": "Bayrampaşa Şehit Kamil Balkan Zemin Altı Otoparkı",
+  "district": "BAYRAMPAŞA",
+  "parkType": "KAPALI OTOPARK"
+ },
+ {
+  "parkID": 2428,
+  "parkName": "Bayrampaşa Yenidoğan Mahallesi Zemin Altı Otoparkı",
+  "district": "BAYRAMPAŞA",
+  "parkType": "KAPALI OTOPARK"
+ },
+ {
+  "parkID": 2468,
+  "parkName": "Bebek Açık",
+  "district": "BEŞİKTAŞ",
+  "parkType": "AÇIK OTOPARK"
+ },
+ {
+  "parkID": 3479,
+  "parkName": "Beşiktaş Halk Pazarı Açık Otoparkı",
+  "district": "BEŞİKTAŞ",
+  "parkType": "AÇIK OTOPARK"
+ },
+ {
+  "parkID": 2201,
+  "parkName": "Beykoz Pazar Yeri Açık Otoparkı",
+  "district": "BEYKOZ",
+  "parkType": "AÇIK OTOPARK"
+ },
+ {
+  "parkID": 3257,
+  "parkName": "Beykoz Sahil Cep Otoparkı",
+  "district": "BEYKOZ",
+  "parkType": "AÇIK OTOPARK"
+ },
+ {
+  "parkID": 2273,
+  "parkName": "Beykoz Sosyal Tesisleri",
+  "district": "BEYKOZ",
+  "parkType": "AÇIK OTOPARK"
+ },
+ {
+  "parkID": 2999,
+  "parkName": "Beyoğlu Gazhane Bostan Sokak 2",
+  "district": "BEYOĞLU",
+  "parkType": "YOL ÜSTÜ"
+ },
+ {
+  "parkID": 3072,
+  "parkName": "Beyoğlu Örnektepe Zemin Altı Otoparkı",
+  "district": "BEYOĞLU",
+  "parkType": "KAPALI OTOPARK"
+ },
+ {
+  "parkID": 1455,
+  "parkName": "Bostancı Açık",
+  "district": "KADIKÖY",
+  "parkType": "AÇIK OTOPARK"
+ },
+ {
+  "parkID": 1456,
+  "parkName": "Bostancı Sahil-Cep Açık Otoparkı",
+  "district": "KADIKÖY",
+  "parkType": "AÇIK OTOPARK"
+ },
+ {
+  "parkID": 2150,
+  "parkName": "Bostancı Vergi Dairesi Açık Otoparkı",
+  "district": "ATAŞEHİR",
+  "parkType": "AÇIK OTOPARK"
+ },
+ {
+  "parkID": 2854,
+  "parkName": "Bülent Ecevit Kültür Merkezi Açık Otoparkı",
+  "district": "KARTAL",
+  "parkType": "AÇIK OTOPARK"
+ },
+ {
+  "parkID": 2866,
+  "parkName": "Büyük İstanbul Otogarı",
+  "district": "BAYRAMPAŞA",
+  "parkType": "AÇIK OTOPARK"
+ },
+ {
+  "parkID": 1192,
+  "parkName": "Büyükçamlıca Korusu Sosyal Tesisleri Önü",
+  "district": "ÜSKÜDAR",
+  "parkType": "AÇIK OTOPARK"
+ },
+ {
+  "parkID": 2960,
+  "parkName": "Büyükçekmece Metrobüs Durağı Yanı PD Zemin Altı Otopark",
+  "district": "BÜYÜKÇEKMECE",
+  "parkType": "KAPALI OTOPARK"
+ },
+ {
+  "parkID": 1503,
+  "parkName": "Cadde Bostan Açık Otoparkı",
+  "district": "KADIKÖY",
+  "parkType": "AÇIK OTOPARK"
+ },
+ {
+  "parkID": 2933,
+  "parkName": "Cemal Kamacı Spor Kompleksi Zemin Altı Otoparkı",
+  "district": "KAĞITHANE",
+  "parkType": "KAPALI OTOPARK"
+ },
+ {
+  "parkID": 2207,
+  "parkName": "Cengiz Topel Yer Altı Katlı Otoparkı",
+  "district": "ESENLER",
+  "parkType": "KAPALI OTOPARK"
+ },
+ {
+  "parkID": 2787,
+  "parkName": "Cevizli Açık Otoparkı",
+  "district": "KARTAL",
+  "parkType": "AÇIK OTOPARK"
+ },
+ {
+  "parkID": 782,
+  "parkName": "Cihangir Caddesi 2",
+  "district": "BEYOĞLU",
+  "parkType": "YOL ÜSTÜ"
+ },
+ {
+  "parkID": 1467,
+  "parkName": "Cihangir Katlı Otoparkı",
+  "district": "BEYOĞLU",
+  "parkType": "KAPALI OTOPARK"
+ },
+ {
+  "parkID": 537,
+  "parkName": "Cihannuma Yol Üstü 3",
+  "district": "BEŞİKTAŞ",
+  "parkType": "YOL ÜSTÜ"
+ },
+ {
+  "parkID": 539,
+  "parkName": "Cihannuma Yol Üstü 5",
+  "district": "BEŞİKTAŞ",
+  "parkType": "YOL ÜSTÜ"
+ },
+ {
+  "parkID": 540,
+  "parkName": "Cihannuma Yol Üstü 6",
+  "district": "BEŞİKTAŞ",
+  "parkType": "YOL ÜSTÜ"
+ },
+ {
+  "parkID": 3184,
+  "parkName": "Çam Sokak 6",
+  "district": "GÜNGÖREN",
+  "parkType": "YOL ÜSTÜ"
+ },
+ {
+  "parkID": 3030,
+  "parkName": "Çekmeköy Metro PD Zemin Altı Otoparkı",
+  "district": "ÇEKMEKÖY",
+  "parkType": "KAPALI OTOPARK"
+ },
+ {
+  "parkID": 2905,
+  "parkName": "Çeliktepe Açık Otoparkı",
+  "district": "KAĞITHANE",
+  "parkType": "AÇIK OTOPARK"
+ },
+ {
+  "parkID": 1298,
+  "parkName": "Çengelköy Açık Otoparkı",
+  "district": "ÜSKÜDAR",
+  "parkType": "AÇIK OTOPARK"
+ },
+ {
+  "parkID": 502,
+  "parkName": "Çınar Açık Otoparkı",
+  "district": "BEŞİKTAŞ",
+  "parkType": "AÇIK OTOPARK"
+ },
+ {
+  "parkID": 777,
+  "parkName": "Çırağan Sarayı Yol Üstü 1",
+  "district": "BEŞİKTAŞ",
+  "parkType": "YOL ÜSTÜ"
+ },
+ {
+  "parkID": 778,
+  "parkName": "Çırağan Sarayı Yol Üstü 2",
+  "district": "BEŞİKTAŞ",
+  "parkType": "YOL ÜSTÜ"
+ },
+ {
+  "parkID": 2228,
+  "parkName": "Çırpıcı Sosyal Tesisler",
+  "district": "ZEYTİNBURNU",
+  "parkType": "AÇIK OTOPARK"
+ },
+ {
+  "parkID": 2030,
+  "parkName": "Dalyan Açık Otoparkı",
+  "district": "KADIKÖY",
+  "parkType": "AÇIK OTOPARK"
+ },
+ {
+  "parkID": 2164,
+  "parkName": "Darüşşafaka Yeraltı Otoparkı",
+  "district": "SARIYER",
+  "parkType": "KAPALI OTOPARK"
+ },
+ {
+  "parkID": 1653,
+  "parkName": "Deniz Feneri Otoparkı",
+  "district": "FATİH",
+  "parkType": "AÇIK OTOPARK"
+ },
+ {
+  "parkID": 595,
+  "parkName": "Dostluk Yurdu 1",
+  "district": "FATİH",
+  "parkType": "YOL ÜSTÜ"
+ },
+ {
+  "parkID": 2237,
+  "parkName": "Dragos Sosyal Tesisleri",
+  "district": "KARTAL",
+  "parkType": "AÇIK OTOPARK"
+ },
+ {
+  "parkID": 3063,
+  "parkName": "Dudullu Metro PD Zemin Altı Otoparkı",
+  "district": "ÜMRANİYE",
+  "parkType": "KAPALI OTOPARK"
+ },
+ {
+  "parkID": 1505,
+  "parkName": "Dünya Sağlık Sokak 1",
+  "district": "BEYOĞLU",
+  "parkType": "YOL ÜSTÜ"
+ },
+ {
+  "parkID": 1522,
+  "parkName": "Ebu Suut Caddesi 1",
+  "district": "FATİH",
+  "parkType": "YOL ÜSTÜ"
+ },
+ {
+  "parkID": 2147,
+  "parkName": "EGS Blokları Açık Otoparkı",
+  "district": "BAKIRKÖY",
+  "parkType": "AÇIK OTOPARK"
+ },
+ {
+  "parkID": 2366,
+  "parkName": "Esenler Adem Baştürk Kültür Merkezi Katlı",
+  "district": "ESENLER",
+  "parkType": "KAPALI OTOPARK"
+ },
+ {
+  "parkID": 3190,
+  "parkName": "Esenler Havaalanı Mahallesi Zemin Altı Otoparkı",
+  "district": "ESENLER",
+  "parkType": "KAPALI OTOPARK"
+ },
+ {
+  "parkID": 3011,
+  "parkName": "Esenler Menderes Metro İstasyonu Yanı",
+  "district": "ESENLER",
+  "parkType": "AÇIK OTOPARK"
+ },
+ {
+  "parkID": 2822,
+  "parkName": "Esenler Menderes Parkı Zemin Altı Otoparkı",
+  "district": "ESENLER",
+  "parkType": "KAPALI OTOPARK"
+ },
+ {
+  "parkID": 3303,
+  "parkName": "Esenyurt Adile Naşit Bulvarı Zeminaltı Otoparkı",
+  "district": "ESENYURT",
+  "parkType": "KAPALI OTOPARK"
+ },
+ {
+  "parkID": 1328,
+  "parkName": "Eski Salı Pazarı",
+  "district": "KADIKÖY",
+  "parkType": "AÇIK OTOPARK"
+ },
+ {
+  "parkID": 905,
+  "parkName": "Eyüp Pierloti Caddesi 2",
+  "district": "EYÜP",
+  "parkType": "YOL ÜSTÜ"
+ },
+ {
+  "parkID": 2850,
+  "parkName": "Eyüpsultan Akşemsettin Mahallesi Zemin Altı Otoparkı",
+  "district": "EYÜP",
+  "parkType": "KAPALI OTOPARK"
+ },
+ {
+  "parkID": 2287,
+  "parkName": "Fatih Akşemsettin Caddesi 1",
+  "district": "FATİH",
+  "parkType": "YOL ÜSTÜ"
+ },
+ {
+  "parkID": 2215,
+  "parkName": "Fatih Çeşmesi Tabiat Parkı Otoparkı",
+  "district": "SARIYER",
+  "parkType": "AÇIK OTOPARK"
+ },
+ {
+  "parkID": 1475,
+  "parkName": "Fatih Katlı Otoparkı",
+  "district": "FATİH",
+  "parkType": "KAPALI OTOPARK"
+ },
+ {
+  "parkID": 1591,
+  "parkName": "Feshane PD Açık Otoparkı",
+  "district": "EYÜP",
+  "parkType": "AÇIK OTOPARK"
+ },
+ {
+  "parkID": 1005,
+  "parkName": "Florya Havuzlu Bahçe",
+  "district": "BAKIRKÖY",
+  "parkType": "AÇIK OTOPARK"
+ },
+ {
+  "parkID": 2238,
+  "parkName": "Florya Sosyal Tesisleri",
+  "district": "BAKIRKÖY",
+  "parkType": "AÇIK OTOPARK"
+ },
+ {
+  "parkID": 1704,
+  "parkName": "Gazi Umur Paşa Sokak 5",
+  "district": "BEŞİKTAŞ",
+  "parkType": "YOL ÜSTÜ"
+ },
+ {
+  "parkID": 3296,
+  "parkName": "Gaziosmanpaşa Meydanı ve Yaşam Merkezi Zemin Altı Otoparkı",
+  "district": "GAZİOSMANPAŞA",
+  "parkType": "KAPALI OTOPARK"
+ },
+ {
+  "parkID": 2971,
+  "parkName": "Gaziosmanpaşa Zemin Altı Otoparkı",
+  "district": "GAZİOSMANPAŞA",
+  "parkType": "KAPALI OTOPARK"
+ },
+ {
+  "parkID": 1409,
+  "parkName": "Gedikpaşa Katlı Otoparkı",
+  "district": "FATİH",
+  "parkType": "KAPALI OTOPARK"
+ },
+ {
+  "parkID": 3401,
+  "parkName": "Giyimkent Tekstilkent Metro Zemin Altı PD Otoparkı",
+  "district": "ESENLER",
+  "parkType": "KAPALI OTOPARK"
+ },
+ {
+  "parkID": 2242,
+  "parkName": "Gözdağı Sosyal Tesisler  Açık Otoparkı",
+  "district": "PENDİK",
+  "parkType": "AÇIK OTOPARK"
+ },
+ {
+  "parkID": 1879,
+  "parkName": "Gülsuyu Metro PD Yer Altı Otoparkı",
+  "district": "MALTEPE",
+  "parkType": "KAPALI OTOPARK"
+ },
+ {
+  "parkID": 1423,
+  "parkName": "Güneş Plajı 1",
+  "district": "BAKIRKÖY",
+  "parkType": "AÇIK OTOPARK"
+ },
+ {
+  "parkID": 1461,
+  "parkName": "Güneş Plajı 2",
+  "district": "BAKIRKÖY",
+  "parkType": "AÇIK OTOPARK"
+ },
+ {
+  "parkID": 3053,
+  "parkName": "Güngören Nikah Dairesi Zemin Altı otoparkı",
+  "district": "GÜNGÖREN",
+  "parkType": "KAPALI OTOPARK"
+ },
+ {
+  "parkID": 2216,
+  "parkName": "Gürpınar Balık Hali Otoparkı",
+  "district": "BEYLİKDÜZÜ",
+  "parkType": "AÇIK OTOPARK"
+ },
+ {
+  "parkID": 1525,
+  "parkName": "Hacıosman Metro Yer Altı Otoparkı",
+  "district": "SARIYER",
+  "parkType": "KAPALI OTOPARK"
+ },
+ {
+  "parkID": 1470,
+  "parkName": "Haldun Alagaş Katlı Otoparkı",
+  "district": "ÜMRANİYE",
+  "parkType": "KAPALI OTOPARK"
+ },
+ {
+  "parkID": 3235,
+  "parkName": "Haliç Sosyal Tesisleri Otoparkı",
+  "district": "FATİH",
+  "parkType": "AÇIK OTOPARK"
+ },
+ {
+  "parkID": 2848,
+  "parkName": "Halkalı Mahallesi Zemin Altı Otoparkı",
+  "district": "KÜÇÜKÇEKMECE",
+  "parkType": "KAPALI OTOPARK"
+ },
+ {
+  "parkID": 2838,
+  "parkName": "Hamidiye Mahallesi Katlı Otoparkı",
+  "district": "KAĞITHANE",
+  "parkType": "KAPALI OTOPARK"
+ },
+ {
+  "parkID": 1446,
+  "parkName": "Harbiye Zemin Altı Otoparkı",
+  "district": "BEYOĞLU",
+  "parkType": "KAPALI OTOPARK"
+ },
+ {
+  "parkID": 2332,
+  "parkName": "Haydarpaşa Katlı Otoparkı",
+  "district": "ÜSKÜDAR",
+  "parkType": "KAPALI OTOPARK"
+ },
+ {
+  "parkID": 1987,
+  "parkName": "Haznedar Yer Altı Otoparkı",
+  "district": "GÜNGÖREN",
+  "parkType": "KAPALI OTOPARK"
+ },
+ {
+  "parkID": 377,
+  "parkName": "Hızır Külhani Sokak",
+  "district": "FATİH",
+  "parkType": "YOL ÜSTÜ"
+ },
+ {
+  "parkID": 3173,
+  "parkName": "Hürriyet Mahallesi Zeminaltı Otoparkı",
+  "district": "GAZİOSMANPAŞA",
+  "parkType": "KAPALI OTOPARK"
+ },
+ {
+  "parkID": 157,
+  "parkName": "Ihlamur Dere Caddesi 4",
+  "district": "BEŞİKTAŞ",
+  "parkType": "YOL ÜSTÜ"
+ },
+ {
+  "parkID": 1189,
+  "parkName": "İçerenköy Sebze Meyve Hali Otoparkı",
+  "district": "ATAŞEHİR",
+  "parkType": "AÇIK OTOPARK"
+ },
+ {
+  "parkID": 1127,
+  "parkName": "İshakpaşa Caddesi",
+  "district": "FATİH",
+  "parkType": "YOL ÜSTÜ"
+ },
+ {
+  "parkID": 2793,
+  "parkName": "İspark Merter Katlı Otoparkı",
+  "district": "GÜNGÖREN",
+  "parkType": "KAPALI OTOPARK"
+ },
+ {
+  "parkID": 2430,
+  "parkName": "İspark West İstanbul Marina Açık Otoparkı",
+  "district": "BEYLİKDÜZÜ",
+  "parkType": "AÇIK OTOPARK"
+ },
+ {
+  "parkID": 507,
+  "parkName": "Kabasakal Medrese Önü",
+  "district": "FATİH",
+  "parkType": "AÇIK OTOPARK"
+ },
+ {
+  "parkID": 3306,
+  "parkName": "Kabataş Transfer Merkezi Binek Araç ve Turizm Otobüsleri Zemin Altı Otoparkı",
+  "district": "BEYOĞLU",
+  "parkType": "KAPALI OTOPARK"
+ },
+ {
+  "parkID": 2918,
+  "parkName": "Kadıköy Hasanpaşa Gazhane Katlı Otoparkı",
+  "district": "KADIKÖY",
+  "parkType": "KAPALI OTOPARK"
+ },
+ {
+  "parkID": 1447,
+  "parkName": "Kadıköy İski Açık Otoparkı",
+  "district": "KADIKÖY",
+  "parkType": "AÇIK OTOPARK"
+ },
+ {
+  "parkID": 1655,
+  "parkName": "Kadıköy Metro Açık Otoparkı",
+  "district": "KADIKÖY",
+  "parkType": "AÇIK OTOPARK"
+ },
+ {
+  "parkID": 3445,
+  "parkName": "Kadıköy Uzunçayır PD Açık Otoparkı",
+  "district": "KADIKÖY",
+  "parkType": "AÇIK OTOPARK"
+ },
+ {
+  "parkID": 2808,
+  "parkName": "Kadıköy Yeni Salı Pazarı PD Katlı Otoparkı",
+  "district": "KADIKÖY",
+  "parkType": "KAPALI OTOPARK"
+ },
+ {
+  "parkID": 2811,
+  "parkName": "Kağıthane Harmantepe Zemin Altı Otoparkı",
+  "district": "KAĞITHANE",
+  "parkType": "KAPALI OTOPARK"
+ },
+ {
+  "parkID": 1452,
+  "parkName": "Kalamış Açık Otoparkı",
+  "district": "KADIKÖY",
+  "parkType": "AÇIK OTOPARK"
+ },
+ {
+  "parkID": 1474,
+  "parkName": "Kartal Hasan Doğan Spor Kompleksi",
+  "district": "KARTAL",
+  "parkType": "KAPALI OTOPARK"
+ },
+ {
+  "parkID": 1105,
+  "parkName": "Kartal İdo Açık Otoparkı",
+  "district": "KARTAL",
+  "parkType": "AÇIK OTOPARK"
+ },
+ {
+  "parkID": 1550,
+  "parkName": "Kartal Sahil Açık Otoparkı",
+  "district": "KARTAL",
+  "parkType": "AÇIK OTOPARK"
+ },
+ {
+  "parkID": 3434,
+  "parkName": "Kasımpaşa Sosyal Tesisler Otoparkı",
+  "district": "BEYOĞLU",
+  "parkType": "AÇIK OTOPARK"
+ },
+ {
+  "parkID": 1960,
+  "parkName": "Kazlıçeşme Marmaray Açık Otoparkı",
+  "district": "ZEYTİNBURNU",
+  "parkType": "AÇIK OTOPARK"
+ },
+ {
+  "parkID": 2994,
+  "parkName": "Kirazlı Metro Durağı PD Açık Otoparkı",
+  "district": "BAĞCILAR",
+  "parkType": "AÇIK OTOPARK"
+ },
+ {
+  "parkID": 1528,
+  "parkName": "Kore Şehitleri Caddesi - Yüzbaşı Kaya Aldağon Sokak 1",
+  "district": "ŞİŞLİ",
+  "parkType": "YOL ÜSTÜ"
+ },
+ {
+  "parkID": 1529,
+  "parkName": "Kore Şehitleri Caddesi - Yüzbaşı Kaya Aldağon Sokak 2",
+  "district": "ŞİŞLİ",
+  "parkType": "YOL ÜSTÜ"
+ },
+ {
+  "parkID": 2449,
+  "parkName": "Kozyatağı Sebze-Meyve Hali",
+  "district": "ATAŞEHİR",
+  "parkType": "AÇIK OTOPARK"
+ },
+ {
+  "parkID": 1206,
+  "parkName": "Kutlugün Sokak 2",
+  "district": "FATİH",
+  "parkType": "YOL ÜSTÜ"
+ },
+ {
+  "parkID": 3074,
+  "parkName": "Küçük Çamlıca",
+  "district": "ÜSKÜDAR",
+  "parkType": "AÇIK OTOPARK"
+ },
+ {
+  "parkID": 3127,
+  "parkName": "Küçükçekmece Cennet Mahallesi Meydan Zemin Altı Otoparkı",
+  "district": "KÜÇÜKÇEKMECE",
+  "parkType": "KAPALI OTOPARK"
+ },
+ {
+  "parkID": 2554,
+  "parkName": "Küçükçekmece Fevzi Çakmak Meydanı Zemin Altı Otoparkı",
+  "district": "KÜÇÜKÇEKMECE",
+  "parkType": "KAPALI OTOPARK"
+ },
+ {
+  "parkID": 2882,
+  "parkName": "Küçüksu Kasrı Açık Otoparkı",
+  "district": "BEYKOZ",
+  "parkType": "AÇIK OTOPARK"
+ },
+ {
+  "parkID": 220,
+  "parkName": "Levent Hamidiye",
+  "district": "BEŞİKTAŞ",
+  "parkType": "AÇIK OTOPARK"
+ },
+ {
+  "parkID": 1138,
+  "parkName": "Levent Metro Yer Altı Otoparkı",
+  "district": "BEŞİKTAŞ",
+  "parkType": "AÇIK OTOPARK"
+ },
+ {
+  "parkID": 2335,
+  "parkName": "Maçka Açık Otoparkı",
+  "district": "ŞİŞLİ",
+  "parkType": "AÇIK OTOPARK"
+ },
+ {
+  "parkID": 1859,
+  "parkName": "Maçka Katlı Otoparkı",
+  "district": "ŞİŞLİ",
+  "parkType": "KAPALI OTOPARK"
+ },
+ {
+  "parkID": 3193,
+  "parkName": "Maltepe Rıhtım Caddesi Açık Otoparkı",
+  "district": "MALTEPE",
+  "parkType": "AÇIK OTOPARK"
+ },
+ {
+  "parkID": 2146,
+  "parkName": "Maltepe Süreyyapaşa Çarşısı Açık Otoparkı",
+  "district": "MALTEPE",
+  "parkType": "AÇIK OTOPARK"
+ },
+ {
+  "parkID": 1599,
+  "parkName": "Maslak Açık Otoparkı",
+  "district": "SARIYER",
+  "parkType": "AÇIK OTOPARK"
+ },
+ {
+  "parkID": 2100,
+  "parkName": "Matbaacılar Sitesi Yanı",
+  "district": "ZEYTİNBURNU",
+  "parkType": "AÇIK OTOPARK"
+ },
+ {
+  "parkID": 1546,
+  "parkName": "Menekşe Plajı Açık Otoparkı",
+  "district": "BAKIRKÖY",
+  "parkType": "AÇIK OTOPARK"
+ },
+ {
+  "parkID": 1376,
+  "parkName": "Mercan Açık",
+  "district": "FATİH",
+  "parkType": "AÇIK OTOPARK"
+ },
+ {
+  "parkID": 1472,
+  "parkName": "Merter Katlı Otoparkı",
+  "district": "GÜNGÖREN",
+  "parkType": "KAPALI OTOPARK"
+ },
+ {
+  "parkID": 2375,
+  "parkName": "Merter Metro PD Zeminaltı Otoparkı",
+  "district": "GÜNGÖREN",
+  "parkType": "KAPALI OTOPARK"
+ },
+ {
+  "parkID": 1568,
+  "parkName": "Mete Caddesi 1",
+  "district": "BEYOĞLU",
+  "parkType": "YOL ÜSTÜ"
+ },
+ {
+  "parkID": 1471,
+  "parkName": "Mevlana Yer Altı Otoparkı",
+  "district": "ZEYTİNBURNU",
+  "parkType": "KAPALI OTOPARK"
+ },
+ {
+  "parkID": 2709,
+  "parkName": "Millet Caddesi Açık Otoparkı",
+  "district": "FATİH",
+  "parkType": "AÇIK OTOPARK"
+ },
+ {
+  "parkID": 3152,
+  "parkName": "Mimar Sinan Zemin Altı Otoparkı",
+  "district": "ÜSKÜDAR",
+  "parkType": "KAPALI OTOPARK"
+ },
+ {
+  "parkID": 2870,
+  "parkName": "Miniatürk Çadır Açık Otoparkı",
+  "district": "BEYOĞLU",
+  "parkType": "AÇIK OTOPARK"
+ },
+ {
+  "parkID": 2556,
+  "parkName": "Muallim Naci Açık Otoparkı",
+  "district": "BEŞİKTAŞ",
+  "parkType": "AÇIK OTOPARK"
+ },
+ {
+  "parkID": 569,
+  "parkName": "Oda Kule Önü 1",
+  "district": "BEYOĞLU",
+  "parkType": "YOL ÜSTÜ"
+ },
+ {
+  "parkID": 1988,
+  "parkName": "Orhangazi Şehir Parkı PD Açık Otoparkı",
+  "district": "MALTEPE",
+  "parkType": "AÇIK OTOPARK"
+ },
+ {
+  "parkID": 1343,
+  "parkName": "Ortaköy Açık Otoparkı",
+  "district": "BEŞİKTAŞ",
+  "parkType": "AÇIK OTOPARK"
+ },
+ {
+  "parkID": 572,
+  "parkName": "Ortaköy Portakal Yokuşu 1",
+  "district": "BEŞİKTAŞ",
+  "parkType": "YOL ÜSTÜ"
+ },
+ {
+  "parkID": 1039,
+  "parkName": "Öğretmen Evi",
+  "district": "AVCILAR",
+  "parkType": "AÇIK OTOPARK"
+ },
+ {
+  "parkID": 1466,
+  "parkName": "Pendik Katlı Otoparkı",
+  "district": "PENDİK",
+  "parkType": "KAPALI OTOPARK"
+ },
+ {
+  "parkID": 3073,
+  "parkName": "Pendik Kemal Kalkuz Parkı Zemin Altı Otoparkı",
+  "district": "PENDİK",
+  "parkType": "KAPALI OTOPARK"
+ },
+ {
+  "parkID": 3019,
+  "parkName": "Pendik Meydan Zemin Altı Otoparkı",
+  "district": "PENDİK",
+  "parkType": "KAPALI OTOPARK"
+ },
+ {
+  "parkID": 2865,
+  "parkName": "Pendik Sahil Engelliler Merkez Önü",
+  "district": "PENDİK",
+  "parkType": "AÇIK OTOPARK"
+ },
+ {
+  "parkID": 2434,
+  "parkName": "Pendik Sahil İdo",
+  "district": "PENDİK",
+  "parkType": "AÇIK OTOPARK"
+ },
+ {
+  "parkID": 248,
+  "parkName": "Pendik Yenimahalle Açık 2 Otoparkı",
+  "district": "PENDİK",
+  "parkType": "AÇIK OTOPARK"
+ },
+ {
+  "parkID": 297,
+  "parkName": "Perşembe Pazarı 1",
+  "district": "BEYOĞLU",
+  "parkType": "YOL ÜSTÜ"
+ },
+ {
+  "parkID": 597,
+  "parkName": "Pierre Loti Caddesi 3",
+  "district": "FATİH",
+  "parkType": "YOL ÜSTÜ"
+ },
+ {
+  "parkID": 3263,
+  "parkName": "Piyalepaşa Meydanı Zemin Altı Otoparkı",
+  "district": "BEYOĞLU",
+  "parkType": "KAPALI OTOPARK"
+ },
+ {
+  "parkID": 1900,
+  "parkName": "Ragıp Gümüşpala Cad.(Sobacılar Önü)",
+  "district": "FATİH",
+  "parkType": "YOL ÜSTÜ"
+ },
+ {
+  "parkID": 415,
+  "parkName": "Ragıp Gümüşpala Camii Önü 1",
+  "district": "FATİH",
+  "parkType": "YOL ÜSTÜ"
+ },
+ {
+  "parkID": 3268,
+  "parkName": "Refik Saydam Caddesi 3",
+  "district": "BEYOĞLU",
+  "parkType": "YOL ÜSTÜ"
+ },
+ {
+  "parkID": 2307,
+  "parkName": "Ressam Halim Sokak PD Açık Otoparkı",
+  "district": "BAHÇELİEVLER",
+  "parkType": "AÇIK OTOPARK"
+ },
+ {
+  "parkID": 3082,
+  "parkName": "Rumeli Hisarı Sahil Yolu Otoparkı",
+  "district": "SARIYER",
+  "parkType": "AÇIK OTOPARK"
+ },
+ {
+  "parkID": 1595,
+  "parkName": "Sabiha Gökçen Açık Otoparkı",
+  "district": "PENDİK",
+  "parkType": "AÇIK OTOPARK"
+ },
+ {
+  "parkID": 3239,
+  "parkName": "Samatya Sahil Cep Otoparkı",
+  "district": "FATİH",
+  "parkType": "AÇIK OTOPARK"
+ },
+ {
+  "parkID": 3273,
+  "parkName": "Sarıyer Büyükdere Fidanlığı",
+  "district": "SARIYER",
+  "parkType": "AÇIK OTOPARK"
+ },
+ {
+  "parkID": 3299,
+  "parkName": "Sariyer Ayazağa Mah Vadi İstanbul Önü Açık Otoparkı",
+  "district": "SARIYER",
+  "parkType": "AÇIK OTOPARK"
+ },
+ {
+  "parkID": 1303,
+  "parkName": "Seyrantepe Katlı (Arena Karşısı) 1",
+  "district": "KAĞITHANE",
+  "parkType": "KAPALI OTOPARK"
+ },
+ {
+  "parkID": 1486,
+  "parkName": "Siyavuşpaşa Yer Altı Otoparkı",
+  "district": "BAHÇELİEVLER",
+  "parkType": "KAPALI OTOPARK"
+ },
+ {
+  "parkID": 1958,
+  "parkName": "Soğanlık Metro PD Açık Otoparkı",
+  "district": "KARTAL",
+  "parkType": "AÇIK OTOPARK"
+ },
+ {
+  "parkID": 589,
+  "parkName": "Su Terazisi Sokak",
+  "district": "FATİH",
+  "parkType": "YOL ÜSTÜ"
+ },
+ {
+  "parkID": 1478,
+  "parkName": "Suadiye Cep Açık Otoparkı",
+  "district": "KADIKÖY",
+  "parkType": "AÇIK OTOPARK"
+ },
+ {
+  "parkID": 2948,
+  "parkName": "Suadiye Sahil Açık Otoparkı",
+  "district": "KADIKÖY",
+  "parkType": "AÇIK OTOPARK"
+ },
+ {
+  "parkID": 2799,
+  "parkName": "Sultanbeyli Emir Caddesi Zemin Altı Otoparkı",
+  "district": "SULTANBEYLİ",
+  "parkType": "KAPALI OTOPARK"
+ },
+ {
+  "parkID": 2372,
+  "parkName": "Sultanbeyli Kent Meydanı Zemin Altı Otoparkı",
+  "district": "SULTANBEYLİ",
+  "parkType": "KAPALI OTOPARK"
+ },
+ {
+  "parkID": 2410,
+  "parkName": "Sultangazi Zemin Altı Otoparkı",
+  "district": "SULTANGAZİ",
+  "parkType": "KAPALI OTOPARK"
+ },
+ {
+  "parkID": 2088,
+  "parkName": "Süleyman Seba Caddesi 5",
+  "district": "BEŞİKTAŞ",
+  "parkType": "YOL ÜSTÜ"
+ },
+ {
+  "parkID": 2089,
+  "parkName": "Süleyman Seba Caddesi 6",
+  "district": "BEŞİKTAŞ",
+  "parkType": "YOL ÜSTÜ"
+ },
+ {
+  "parkID": 2391,
+  "parkName": "Süleymaniye Cami Altı Açık Otoparkı",
+  "district": "FATİH",
+  "parkType": "AÇIK OTOPARK"
+ },
+ {
+  "parkID": 1730,
+  "parkName": "Sütlüce Miniatürk Yanı",
+  "district": "BEYOĞLU",
+  "parkType": "AÇIK OTOPARK"
+ },
+ {
+  "parkID": 36,
+  "parkName": "Şakayık Sokak 4",
+  "district": "ŞİŞLİ",
+  "parkType": "YOL ÜSTÜ"
+ },
+ {
+  "parkID": 1469,
+  "parkName": "Şehit Volkan Duysak Katlı Otoparkı",
+  "district": "ZEYTİNBURNU",
+  "parkType": "KAPALI OTOPARK"
+ },
+ {
+  "parkID": 2385,
+  "parkName": "Şehremini Açık Otoparkı 1",
+  "district": "FATİH",
+  "parkType": "AÇIK OTOPARK"
+ },
+ {
+  "parkID": 2855,
+  "parkName": "Şemsipaşa Açık Otoparkı",
+  "district": "ÜSKÜDAR",
+  "parkType": "AÇIK OTOPARK"
+ },
+ {
+  "parkID": 2439,
+  "parkName": "Şirinevler Meydan Zeminaltı Otoparkı",
+  "district": "BAHÇELİEVLER",
+  "parkType": "KAPALI OTOPARK"
+ },
+ {
+  "parkID": 3400,
+  "parkName": "Şişhane Refik Saydam Caddesi 2 Yol Üstü Otoparkı 1",
+  "district": "BEYOĞLU",
+  "parkType": "YOL ÜSTÜ"
+ },
+ {
+  "parkID": 3441,
+  "parkName": "Şişli Kuştepe Zemin Altı Otoparkı",
+  "district": "ŞİŞLİ",
+  "parkType": "KAPALI OTOPARK"
+ },
+ {
+  "parkID": 2816,
+  "parkName": "Şişli Rumeli Caddesi Metro Yanı 1",
+  "district": "ŞİŞLİ",
+  "parkType": "YOL ÜSTÜ"
+ },
+ {
+  "parkID": 2406,
+  "parkName": "Şişli Zemin Altı Otoparkı",
+  "district": "ŞİŞLİ",
+  "parkType": "KAPALI OTOPARK"
+ },
+ {
+  "parkID": 1993,
+  "parkName": "Tuzla İdo",
+  "district": "TUZLA",
+  "parkType": "AÇIK OTOPARK"
+ },
+ {
+  "parkID": 3332,
+  "parkName": "Tuzla Sahil Cep",
+  "district": "TUZLA",
+  "parkType": "AÇIK OTOPARK"
+ },
+ {
+  "parkID": 3057,
+  "parkName": "Tuzla Sahil Zemin Altı Otoparkı",
+  "district": "TUZLA",
+  "parkType": "KAPALI OTOPARK"
+ },
+ {
+  "parkID": 1811,
+  "parkName": "Ulu Camii Açık Otoparkı",
+  "district": "BAHÇELİEVLER",
+  "parkType": "AÇIK OTOPARK"
+ },
+ {
+  "parkID": 1468,
+  "parkName": "Ümraniye Katlı Otoparkı",
+  "district": "ÜMRANİYE",
+  "parkType": "KAPALI OTOPARK"
+ },
+ {
+  "parkID": 2898,
+  "parkName": "Ümraniye Okan Sokak Zeminaltı Otoparkı",
+  "district": "ÜMRANİYE",
+  "parkType": "KAPALI OTOPARK"
+ },
+ {
+  "parkID": 2345,
+  "parkName": "Üsküdar Uzunçayır PD Açık Otoparkı",
+  "district": "ÜSKÜDAR",
+  "parkType": "AÇIK OTOPARK"
+ },
+ {
+  "parkID": 1929,
+  "parkName": "Üsküdar Ünalan Açık Otoparkı",
+  "district": "ÜSKÜDAR",
+  "parkType": "AÇIK OTOPARK"
+ },
+ {
+  "parkID": 1487,
+  "parkName": "Vatan Caddesi PD Açık Otoparkı",
+  "district": "FATİH",
+  "parkType": "AÇIK OTOPARK"
+ },
+ {
+  "parkID": 1621,
+  "parkName": "Veteriner Hilmi Sokak Yol Üstü 1",
+  "district": "ŞİŞLİ",
+  "parkType": "YOL ÜSTÜ"
+ },
+ {
+  "parkID": 2441,
+  "parkName": "Yalı Açık Otoparkı",
+  "district": "MALTEPE",
+  "parkType": "AÇIK OTOPARK"
+ },
+ {
+  "parkID": 459,
+  "parkName": "Yalı Köşkü Caddesi 1",
+  "district": "FATİH",
+  "parkType": "YOL ÜSTÜ"
+ },
+ {
+  "parkID": 2037,
+  "parkName": "Yenikapı Marmaray Büyük Otoparkı",
+  "district": "FATİH",
+  "parkType": "AÇIK OTOPARK"
+ },
+ {
+  "parkID": 2036,
+  "parkName": "Yenikapı Marmaray Küçük Otoparkı",
+  "district": "FATİH",
+  "parkType": "AÇIK OTOPARK"
+ },
+ {
+  "parkID": 2175,
+  "parkName": "Yenikapı Spor ve Kültür Merkezi PD Açık Otoparkı",
+  "district": "FATİH",
+  "parkType": "AÇIK OTOPARK"
+ },
+ {
+  "parkID": 2805,
+  "parkName": "Yenikapı Tünel Üstü Açık Otoparkı",
+  "district": "FATİH",
+  "parkType": "AÇIK OTOPARK"
+ },
+ {
+  "parkID": 3404,
+  "parkName": "Yenimahalle Metro Zemin Altı PD Otoparkı",
+  "district": "GAZİOSMANPAŞA",
+  "parkType": "KAPALI OTOPARK"
+ },
+ {
+  "parkID": 2920,
+  "parkName": "Yeşilce Zemin Altı Katlı Otoparkı",
+  "district": "KAĞITHANE",
+  "parkType": "KAPALI OTOPARK"
+ },
+ {
+  "parkID": 991,
+  "parkName": "Yeşilköy İstasyon Caddesi 5",
+  "district": "BAKIRKÖY",
+  "parkType": "YOL ÜSTÜ"
+ },
+ {
+  "parkID": 994,
+  "parkName": "Yeşilköy İstasyon Caddesi 7",
+  "district": "BAKIRKÖY",
+  "parkType": "YOL ÜSTÜ"
+ },
+ {
+  "parkID": 974,
+  "parkName": "Yeşilköy Marina 1",
+  "district": "BAKIRKÖY",
+  "parkType": "YOL ÜSTÜ"
+ },
+ {
+  "parkID": 3406,
+  "parkName": "Yeşilpınar Metro Zemin Altı PD Otoparkı",
+  "district": "EYÜP",
+  "parkType": "KAPALI OTOPARK"
+ },
+ {
+  "parkID": 315,
+  "parkName": "Yeşilyurt Çarşı 1",
+  "district": "BAKIRKÖY",
+  "parkType": "YOL ÜSTÜ"
+ },
+ {
+  "parkID": 1133,
+  "parkName": "Yıldız Korusu",
+  "district": "BEŞİKTAŞ",
+  "parkType": "AÇIK OTOPARK"
+ }
+]
