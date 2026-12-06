@@ -64,7 +64,7 @@ from plaka.pipeline import draw_result, draw_segments, format_plate, is_valid_pl
 from plaka.realdata import parse_name  # noqa: E402
 from plaka.arac_tipi import (ARAC_TIPLERI, GUVEN_ESIGI, AracTipiTahminci, egit as arac_tipi_egit,  # noqa: E402
                              etiket_kaydet as arac_tipi_etiket_kaydet, plaka_kutusu)
-from plaka.otopark import (DILIM_ADLARI, ILCE_GRUP, OTOPARK_DILIMLERI, TARIFE_DONEMI, TARIFE_NOTU,  # noqa: E402
+from plaka.otopark import (otopark_listesi, DILIM_ADLARI, ILCE_GRUP, OTOPARK_DILIMLERI, TARIFE_DONEMI, TARIFE_NOTU,  # noqa: E402
                            HGSHatasi, HGSSimulasyon, Kayitlar, islem_no_uret, kamera_zamani, sure_yazi,
                            ucret_hesapla)
 from plaka.train import (append_feedback, current_version, list_versions,  # noqa: E402
@@ -283,22 +283,47 @@ kayit = get_kayitlar()
 ZAMAN_SECENEK = ["Dosya adındaki kamera zamanı", "Yükleme anı", "Elle girilen zaman"]
 HGS_SENARYO = {"Başarılı": "basarili", "Bakiye yetersiz": "bakiye_yetersiz",
                "HGS etiketi yok": "etiket_yok", "Zaman aşımı": "zaman_asimi"}
-VARSAYILAN = {"ilce": None, "tip": "Kapalı otopark", "ucretsiz_dk": 0, "hgs_senaryo": "Başarılı",
+VARSAYILAN = {"park_id": None, "grup_elle": None, "hgs_senaryo": "Başarılı",
               "giris_zaman": ZAMAN_SECENEK[0], "cikis_zaman": ZAMAN_SECENEK[0],
               "giris_elle": None, "cikis_elle": None}
 _auto_default = not _real_model_active()
 auto = st.session_state.get("auto_train", _auto_default)
 
 
+OTOPARKLAR = otopark_listesi(Path(__file__).resolve().parent / "otoparklar.json")
+OTOPARK = {p["id"]: p for p in OTOPARKLAR}
+
+
+def otopark_etiketi(p):
+    return f'{p["ad"]} · {p["ilce"]} · {p["tip"]}'
+
+
 def ayar():
-    return kayit.ayarlar(VARSAYILAN)
+    """Kayıtlı ayarlar + seçili otoparkın bilgileri (ilçe, tip, ücretsiz süre, tarife grubu)."""
+    a = kayit.ayarlar(VARSAYILAN)
+    p = OTOPARK.get(a["park_id"])
+    a["otopark"] = p
+    a["ilce"] = p["ilce"] if p else None
+    a["tip"] = p["tip"] if p else None
+    a["ucretsiz_dk"] = p["ucretsiz_dk"] if p else 0
+    a["grup"] = (a["grup_elle"] or p["grup"]) if p else None
+    a["park_adi"] = p["ad"] if p else None
+    return a
+
+
+def otopark_secici(a, key):
+    """Aranabilir otopark listesi; seçilen otoparkın id'sini döndürür."""
+    ids = [p["id"] for p in OTOPARKLAR]
+    return st.selectbox("Otopark", ids, index=ids.index(a["park_id"]) if a["park_id"] in OTOPARK else None,
+                        format_func=lambda i: otopark_etiketi(OTOPARK[i]), placeholder="Otopark adı yazarak arayın",
+                        key=key)
 
 
 def sayfa_basligi(baslik, alt=""):
     a = ayar()
     rozet = []
-    if a["ilce"]:
-        rozet.append(f'{html.escape(a["ilce"])} · {a["tip"]} · {ILCE_GRUP[a["ilce"]]}. grup')
+    if a["otopark"]:
+        rozet.append(f'{html.escape(a["park_adi"])} · {a["grup"]}. grup')
     if a["hgs_senaryo"] != "Başarılı" or a["cikis_zaman"] == ZAMAN_SECENEK[2]:
         rozet.append("Test ayarı açık")
     st.markdown(f'<div class="app-header"><div><h1>{baslik}</h1><p>{alt}</p></div>'
@@ -453,15 +478,15 @@ def sayfa_giris():
 # ------------------------------------------------------------------ Çıkış
 def hgs_tahsil(o, giris, plaka, gz, cz, dakika, tutar, a, dosya):
     """HGS tahsilatını yürütür ve sonucu kaydeder. Aynı giriş için işlem numarası hep aynıdır."""
-    grup = ILCE_GRUP[a["ilce"]]
+    grup = a["grup"]
     islem_no = islem_no_uret(giris["id"], plaka)
-    otopark_kodu = f"G{grup}-" + a["ilce"][:3].translate(str.maketrans("çğıöşüÇĞİÖŞÜ", "cgiosuCGIOSU")).upper()
+    otopark_kodu = f"ISPARK-{a['park_id']}"
     istek = {"islem_no": islem_no, "plaka": plaka, "tutar": tutar, "para_birimi": "TRY",
              "otopark_kodu": otopark_kodu, "giris_zamani": gz.isoformat(timespec="seconds"),
              "cikis_zamani": cz.isoformat(timespec="seconds"), "sure_dk": int(round(dakika))}
     ortak = dict(giris_id=giris["id"], plaka=plaka, pts_plaka=o["pts"], model_plaka=o["model"],
                  cikis_zamani=istek["cikis_zamani"], sure_dk=dakika, tutar=tutar, grup=grup,
-                 otopark=f"{a['ilce']} / {a['tip']}", islem_no=islem_no, dosya=dosya, hgs_istek=istek)
+                 otopark=a["park_adi"], islem_no=islem_no, dosya=dosya, hgs_istek=istek)
     if tutar == 0:
         kayit.cikis_ekle(**ortak, hgs_durum="UCRETSIZ", sonuc="ODENDI", aciklama="Ücretsiz süre içinde çıkış")
         return
@@ -488,17 +513,16 @@ def hgs_tahsil(o, giris, plaka, gz, cz, dakika, tutar, a, dosya):
 def sayfa_cikis():
     sayfa_basligi("Araç Çıkışı ve HGS Tahsilat", "Çıkış okuması, ücret hesabı ve HGS ile otomatik tahsilat")
     a = ayar()
-    if not a["ilce"]:
-        ilceler = sorted(ILCE_GRUP, key=lambda x: x.translate(str.maketrans("ÇĞİÖŞÜçğıöşü", "CGIOSUcgiosu")))
+    if not a["otopark"]:
         with st.container(border=True):
             st.markdown("##### Bu çıkış hangi otoparka ait?")
-            st.caption("Ücret, otoparkın ilçe grubuna ve tipine göre hesaplanır. Bu seçim bir kez yapılır; "
-                       "daha sonra Ayarlar sayfasından değiştirilebilir.")
-            c1, c2, c3 = st.columns([3, 2, 1], vertical_alignment="bottom")
-            ilce = c1.selectbox("İlçe", ilceler, index=None, placeholder="İlçe seçin")
-            tip = c2.selectbox("Otopark tipi", ["Kapalı otopark", "Açık otopark"])
-            if c3.button("Devam", type="primary", disabled=ilce is None, width="stretch"):
-                kayit.ayar_yaz(ilce=ilce, tip=tip)
+            st.caption(f"İSPARK'ın {len(OTOPARKLAR)} bariyerli otoparkı listelenmiştir. İlçe, otopark tipi, ücretsiz "
+                       "süre ve tarife grubu seçilen otoparktan alınır. Seçim daha sonra Ayarlar'dan değiştirilebilir.")
+            c1, c2 = st.columns([5, 1], vertical_alignment="bottom")
+            with c1:
+                pid = otopark_secici(a, "ilk_otopark")
+            if c2.button("Devam", type="primary", disabled=pid is None, width="stretch"):
+                kayit.ayar_yaz(park_id=pid, grup_elle=None)
                 st.rerun()
         return
     f = st.file_uploader("Çıkış kamerası görüntüsü", type=["jpg", "jpeg", "png", "bmp"], key="cikis_up",
@@ -515,7 +539,7 @@ def sayfa_cikis():
         st.error("Görüntü okunamadı")
         return
 
-    plaka, grup = o["nihai"], ILCE_GRUP[a["ilce"]]
+    plaka, grup = o["nihai"], a["grup"]
     eslesen = st.session_state.setdefault("_cikis", {})
     giris = None
     if o["dogrulandi"]:
@@ -554,7 +578,7 @@ def sayfa_cikis():
                 sonuc = ("ok", f"Ödeme alındı · {son['tutar']:.0f} TL", "Bariyer açıldı, araç çıkış yapabilir")
             else:
                 sonuc = ("bad", "Gişeye yönlendirildi", f"HGS tahsilatı yapılamadı: {son['aciklama'] if son else ''}")
-            fis = [("Giriş", f"{gz:%d.%m.%Y %H:%M}"), ("Çıkış", f"{cz:%d.%m.%Y %H:%M}"),
+            fis = [("Otopark", html.escape(a["park_adi"])), ("Giriş", f"{gz:%d.%m.%Y %H:%M}"), ("Çıkış", f"{cz:%d.%m.%Y %H:%M}"),
                    ("Kalma süresi", sure_yazi(dakika)), ("Tarife", "; ".join(aciklama)),
                    ("Ücret", f"<b>{tutar} TL</b>"),
                    ("Ödeme", "HGS" if tutar else "Ücretsiz süre"), ("İşlem no", islem_no)]
@@ -580,7 +604,7 @@ def sayfa_cikis():
         st.session_state[f"gise_{k0}"] = True
         kayit.cikis_ekle(giris_id=giris["id"] if giris else None, plaka=plaka, pts_plaka=o["pts"],
                          model_plaka=o["model"], cikis_zamani=cz.isoformat(timespec="seconds"), grup=grup,
-                         otopark=f"{a['ilce']} / {a['tip']}", sonuc="GISE", aciklama=sonuc[2], dosya=f.name)
+                         otopark=a["park_adi"], sonuc="GISE", aciklama=sonuc[2], dosya=f.name)
     okuma_detayi(o)
     if giris is not None and fis:
         son = kayit.son_cikis(islem_no_uret(giris["id"], plaka))
@@ -631,23 +655,32 @@ def sayfa_hareketler():
 def sayfa_ayarlar():
     sayfa_basligi("Ayarlar", "Otopark tanımı, tarife ve test ayarları")
     a = ayar()
-    ilceler = sorted(ILCE_GRUP, key=lambda x: x.translate(str.maketrans("ÇĞİÖŞÜçğıöşü", "CGIOSUcgiosu")))
-
-    with st.form("otopark_form", border=True):
+    with st.container(border=True):
         st.markdown("##### Otopark")
-        c1, c2, c3 = st.columns([2, 2, 1])
-        ilce = c1.selectbox("İlçe", ilceler, index=ilceler.index(a["ilce"]) if a["ilce"] else None,
-                            placeholder="İlçe seçin")
-        tip = c2.selectbox("Otopark tipi", ["Kapalı otopark", "Açık otopark"],
-                           index=["Kapalı otopark", "Açık otopark"].index(a["tip"]))
-        ucretsiz = c3.number_input("Ücretsiz süre (dk)", 0, 60, int(a["ucretsiz_dk"]), step=5)
-        if st.form_submit_button("Kaydet", type="primary"):
-            kayit.ayar_yaz(ilce=ilce, tip=tip, ucretsiz_dk=int(ucretsiz))
+        pid = otopark_secici(a, "ayar_otopark")
+        p = OTOPARK.get(pid)
+        if p:
+            c = st.columns(4)
+            c[0].markdown(kpi("İlçe", p["ilce"], p["tip"]), unsafe_allow_html=True)
+            c[1].markdown(kpi("Kapasite", p["kapasite"], "araç"), unsafe_allow_html=True)
+            c[2].markdown(kpi("Çalışma saatleri", p["calisma"]), unsafe_allow_html=True)
+            c[3].markdown(kpi("Ücretsiz süre", f"{p['ucretsiz_dk']} dk"), unsafe_allow_html=True)
+            gruplar = [1, 2, 3, 4]
+            varsayilan = (a["grup_elle"] if pid == a["park_id"] and a["grup_elle"] else p["grup"])
+            grup_sec = st.selectbox("Tarife grubu", gruplar, index=gruplar.index(varsayilan),
+                                    format_func=lambda g: f"{g}. grup", key="ayar_grup")
+            if p["grup_varsayim"]:
+                st.caption("Bu otoparkın tarife grubu ilçe tablosundan kesin çıkarılamadı, varsayılan grup atandı. "
+                           "Resmi tarife grubuna göre kontrol edin.")
+        st.caption("Otopark listesi: İBB Açık Veri Portalı, İSPARK otopark listesi web servisi. Yol üstü otoparklar "
+                   "bariyersiz olduğu için listede yer almaz.")
+        if st.button("Kaydet", type="primary", disabled=p is None, key="otopark_kaydet"):
+            kayit.ayar_yaz(park_id=pid, grup_elle=grup_sec if grup_sec != p["grup"] else None)
             st.toast("Otopark ayarları kaydedildi")
             st.rerun()
 
-    if a["ilce"]:
-        grup = ILCE_GRUP[a["ilce"]]
+    if a["otopark"]:
+        grup = a["grup"]
         with st.container(border=True):
             st.markdown(f"##### Tarife · {grup}. grup")
             st.dataframe(pd.DataFrame([{"Süre": DILIM_ADLARI[i], "Ücret (TL)": d[grup]}

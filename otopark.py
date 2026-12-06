@@ -47,6 +47,41 @@ ILCE_GRUPLARI = {
 }
 ILCE_GRUP = {ilce: g for g, ilceler in ILCE_GRUPLARI.items() for ilce in ilceler}
 
+_TR_UST = str.maketrans("abcçdefgğhıijklmnoöprsştuüvyz", "ABCÇDEFGĞHIİJKLMNOÖPRSŞTUÜVYZ")
+
+
+def _ust(t):
+    return t.translate(_TR_UST).upper()
+
+
+# İBB açık veri ilçe yazımı -> tarife tablosundaki ilçe adı
+_ILCE_ADI = {_ust(i.split(" (")[0]): i for i in ILCE_GRUP}
+_ILCE_ADI.update({"EYÜP": "Eyüpsultan", "KADIKÖY": "Kadıköy"})
+
+
+def otopark_listesi(yol: Path):
+    """İBB açık veri İSPARK otopark listesinden bariyerli (kapalı / açık) otoparklar.
+    Her kayda tarife grubu eklenir. Grup belirsizse 'grup_varsayim' True olur."""
+    if not Path(yol).exists():
+        return []
+    liste = []
+    for p in json.loads(Path(yol).read_text(encoding="utf-8")):
+        ilce = _ILCE_ADI.get(_ust(p["district"]), p["district"].title())
+        varsayim = False
+        if ilce == "Kadıköy":  # tabloda yalnızca Kadıköy Rıhtım 1. grup; diğerleri için resmi grup teyit edilmeli
+            grup, varsayim = (1, False) if "RIHTIM" in _ust(p["parkName"]) else (2, True)
+        else:
+            grup = ILCE_GRUP.get(ilce)
+            if grup is None:
+                grup, varsayim = 4, True
+        liste.append({
+            "id": p["parkID"], "ad": " ".join(p["parkName"].split()), "ilce": ilce.split(" (")[0],
+            "tip": "Kapalı otopark" if p["parkType"].startswith("KAPALI") else "Açık otopark",
+            "kapasite": p["capacity"], "calisma": p["workHours"], "ucretsiz_dk": int(p["freeTime"] or 0),
+            "grup": grup, "grup_varsayim": varsayim, "lat": p["lat"], "lng": p["lng"],
+        })
+    return sorted(liste, key=lambda x: _ust(x["ad"]))
+
 
 def ucret_hesapla(dakika, grup, ucretsiz_dk=0):
     """Kalma süresine göre otopark ücreti. 24 saati aşan her tam gün için günlük (12-24 saat) ücret,
