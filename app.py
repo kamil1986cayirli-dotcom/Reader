@@ -9,6 +9,7 @@ import random
 import shutil
 import time
 from datetime import datetime
+from zoneinfo import ZoneInfo
 from pathlib import Path
 
 import cv2
@@ -280,11 +281,18 @@ total_fb, pending = pending_feedback_count()
 
 # ------------------------------------------------------------------ ortak
 kayit = get_kayitlar()
-ZAMAN_SECENEK = ["Dosya adındaki kamera zamanı", "Yükleme anı", "Elle girilen zaman"]
+ZAMAN_SECENEK = ["Canlı saat (görüntünün yüklendiği an)", "Dosya adındaki kamera zamanı", "Elle girilen zaman"]
+_TZ = ZoneInfo("Europe/Istanbul")
+
+
+def simdi():
+    """İstanbul saatiyle şu an (sunucu UTC'de çalışsa da)."""
+    return datetime.now(_TZ).replace(tzinfo=None, microsecond=0)
+
 HGS_SENARYO = {"Başarılı": "basarili", "Bakiye yetersiz": "bakiye_yetersiz",
                "HGS etiketi yok": "etiket_yok", "Zaman aşımı": "zaman_asimi"}
 VARSAYILAN = {"park_id": None, "grup_elle": None, "hgs_senaryo": "Başarılı",
-              "giris_zaman": ZAMAN_SECENEK[0], "cikis_zaman": ZAMAN_SECENEK[0],
+              "giris_zaman_kaynagi": ZAMAN_SECENEK[0], "cikis_zaman_kaynagi": ZAMAN_SECENEK[0],
               "giris_elle": None, "cikis_elle": None}
 _auto_default = not _real_model_active()
 auto = st.session_state.get("auto_train", _auto_default)
@@ -308,6 +316,9 @@ def ayar():
     a["ucretsiz_dk"] = p["ucretsiz_dk"] if p else 0
     a["grup"] = (a["grup_elle"] or p["grup"]) if p else None
     a["park_adi"] = p["ad"] if p else None
+    for k in ("giris_zaman_kaynagi", "cikis_zaman_kaynagi"):
+        if a[k] not in ZAMAN_SECENEK:
+            a[k] = ZAMAN_SECENEK[0]
     return a
 
 
@@ -324,7 +335,7 @@ def sayfa_basligi(baslik, alt=""):
     rozet = []
     if a["otopark"]:
         rozet.append(f'{html.escape(a["park_adi"])} · {a["grup"]}. grup')
-    if a["hgs_senaryo"] != "Başarılı" or a["cikis_zaman"] == ZAMAN_SECENEK[2]:
+    if a["hgs_senaryo"] != "Başarılı" or a["cikis_zaman_kaynagi"] != ZAMAN_SECENEK[0] or a["giris_zaman_kaynagi"] != ZAMAN_SECENEK[0]:
         rozet.append("Test ayarı açık")
     st.markdown(f'<div class="app-header"><div><h1>{baslik}</h1><p>{alt}</p></div>'
                 + "".join(f'<div class="badge{" test" if r.startswith("Test") else ""}">{r}</div>' for r in rozet)
@@ -382,12 +393,20 @@ def arac_tipi_alani(o, plaka, dosya):
 def islem_zamani(tur, okuma):
     """tur: 'giris' | 'cikis'. Zaman kaynağı Ayarlar sayfasından gelir."""
     a = ayar()
-    kaynak = a[f"{tur}_zaman"]
-    if kaynak == ZAMAN_SECENEK[0] and okuma["kamera_zamani"]:
+    sabit = st.session_state.setdefault("_zaman", {})
+    anahtar = (tur, okuma["key"])
+    if anahtar not in sabit:  # aynı görüntü için zaman bir kez alınır, sayfa yenilense de değişmez
+        sabit[anahtar] = _islem_zamani(a, tur, okuma)
+    return sabit[anahtar]
+
+
+def _islem_zamani(a, tur, okuma):
+    kaynak = a[f"{tur}_zaman_kaynagi"]
+    if kaynak == ZAMAN_SECENEK[1] and okuma["kamera_zamani"]:
         return okuma["kamera_zamani"]
     if kaynak == ZAMAN_SECENEK[2] and a[f"{tur}_elle"]:
         return datetime.fromisoformat(a[f"{tur}_elle"])
-    return datetime.now().replace(microsecond=0)
+    return simdi()
 
 
 def banner(tur, baslik, detay=""):
@@ -574,7 +593,9 @@ def sayfa_cikis():
             son = kayit.son_cikis(islem_no)
             odendi = son is not None and son["sonuc"] == "ODENDI"
             adim[3] = ("HGS tahsilat", "ok" if odendi else "bad")
-            if odendi:
+            if odendi and not son["tutar"]:
+                sonuc = ("ok", "Ücretsiz çıkış", f"{a['ucretsiz_dk']} dakikalık ücretsiz süre içinde. Bariyer açıldı.")
+            elif odendi:
                 sonuc = ("ok", f"Ödeme alındı · {son['tutar']:.0f} TL", "Bariyer açıldı, araç çıkış yapabilir")
             else:
                 sonuc = ("bad", "Gişeye yönlendirildi", f"HGS tahsilatı yapılamadı: {son['aciklama'] if son else ''}")
@@ -692,17 +713,17 @@ def sayfa_ayarlar():
         st.caption("Bu ayarlar yalnızca deneme içindir; sahada zaman kamera kaydından, tahsilat sonucu HGS'den gelir.")
         hgs = st.selectbox("HGS yanıtı", list(HGS_SENARYO), index=list(HGS_SENARYO).index(a["hgs_senaryo"]))
         c1, c2 = st.columns(2)
-        gk = c1.selectbox("Giriş zamanı", ZAMAN_SECENEK, index=ZAMAN_SECENEK.index(a["giris_zaman"]))
-        ck = c2.selectbox("Çıkış zamanı", ZAMAN_SECENEK, index=ZAMAN_SECENEK.index(a["cikis_zaman"]))
-        ge = datetime.fromisoformat(a["giris_elle"]) if a["giris_elle"] else datetime.now().replace(second=0)
-        ce = datetime.fromisoformat(a["cikis_elle"]) if a["cikis_elle"] else datetime.now().replace(second=0)
+        gk = c1.selectbox("Giriş zamanı", ZAMAN_SECENEK, index=ZAMAN_SECENEK.index(a["giris_zaman_kaynagi"]))
+        ck = c2.selectbox("Çıkış zamanı", ZAMAN_SECENEK, index=ZAMAN_SECENEK.index(a["cikis_zaman_kaynagi"]))
+        ge = datetime.fromisoformat(a["giris_elle"]) if a["giris_elle"] else simdi().replace(second=0)
+        ce = datetime.fromisoformat(a["cikis_elle"]) if a["cikis_elle"] else simdi().replace(second=0)
         d1, t1, d2, t2 = st.columns(4)
         gd = d1.date_input("Elle giriş tarihi", ge.date(), format="DD.MM.YYYY")
         gt = t1.time_input("Elle giriş saati", ge.time(), step=60)
         cd = d2.date_input("Elle çıkış tarihi", ce.date(), format="DD.MM.YYYY")
         ct = t2.time_input("Elle çıkış saati", ce.time(), step=60)
         if st.form_submit_button("Kaydet", type="primary"):
-            kayit.ayar_yaz(hgs_senaryo=hgs, giris_zaman=gk, cikis_zaman=ck,
+            kayit.ayar_yaz(hgs_senaryo=hgs, giris_zaman_kaynagi=gk, cikis_zaman_kaynagi=ck,
                            giris_elle=datetime.combine(gd, gt).isoformat(),
                            cikis_elle=datetime.combine(cd, ct).isoformat())
             st.toast("Test ayarları kaydedildi")
@@ -713,7 +734,7 @@ def sayfa_ayarlar():
         st.caption("Deneme sırasında oluşan tüm giriş ve çıkış kayıtlarını siler.")
         if st.button("Hareket kayıtlarını temizle"):
             kayit.temizle()
-            for k_ in [k_ for k_ in st.session_state if k_.startswith(("hgs_", "gise_", "_giris_islenen", "_cikis"))]:
+            for k_ in [k_ for k_ in st.session_state if k_.startswith(("hgs_", "gise_", "_giris_islenen", "_cikis", "_zaman"))]:
                 del st.session_state[k_]
             st.toast("Kayıtlar silindi")
 

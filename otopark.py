@@ -17,6 +17,11 @@ import time
 import uuid
 from datetime import datetime
 from pathlib import Path
+from zoneinfo import ZoneInfo
+
+def _simdi():
+    return datetime.now(ZoneInfo("Europe/Istanbul")).replace(tzinfo=None, microsecond=0)
+
 
 # ------------------------------------------------------------------ tarife
 # Kaynak: basında yayımlanan İSPARK 2026 tarifesi (1 Ocak 2026'dan itibaren geçerli).
@@ -138,7 +143,7 @@ class HGSSimulasyon:
         if self.senaryo == "zaman_asimi":
             raise HGSHatasi("HGS servisi 10 sn içinde yanıt vermedi")
         cevap = {"islem_no": islem_no, "plaka": plaka, "tutar": tutar, "otopark_kodu": otopark_kodu,
-                 "zaman": datetime.now().isoformat(timespec="seconds")}
+                 "zaman": _simdi().isoformat(timespec="seconds")}
         if self.senaryo == "etiket_yok":
             cevap.update(durum="RED", kod="E101", mesaj="Plakaya tanımlı aktif HGS etiketi bulunamadı")
         elif self.senaryo == "bakiye_yetersiz":
@@ -196,7 +201,7 @@ class Kayitlar:
             "INSERT INTO giris (plaka, giris_zamani, pts_plaka, model_plaka, dogrulama, dosya, olusturma) "
             "VALUES (?,?,?,?,?,?,?)",
             (plaka, zaman.isoformat(timespec="seconds"), pts, model, dogrulama, dosya,
-             datetime.now().isoformat(timespec="seconds")))
+             _simdi().isoformat(timespec="seconds")))
         self.db.commit()
         return cur.lastrowid, True
 
@@ -211,7 +216,7 @@ class Kayitlar:
         for a in ("hgs_istek", "hgs_cevap"):
             if isinstance(k.get(a), dict):
                 k[a] = json.dumps(k[a], ensure_ascii=False)
-        k.setdefault("olusturma", datetime.now().isoformat(timespec="seconds"))
+        k.setdefault("olusturma", _simdi().isoformat(timespec="seconds"))
         alanlar = ",".join(k)
         self.db.execute(f"INSERT INTO cikis ({alanlar}) VALUES ({','.join('?' * len(k))})", tuple(k.values()))
         if k.get("sonuc") == "ODENDI" and k.get("giris_id"):
