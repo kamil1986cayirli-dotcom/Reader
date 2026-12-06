@@ -129,3 +129,20 @@ models/                 vNNN model versiyonları, current.txt = aktif versiyon
   `data/feedback/labels.csv` formatında eklenebilir. Bu, etiketleme yapmadan büyük gerçek eğitim seti sağlar.
 - Gerçek veri birkaç bini geçtiğinde karakter modeli küçük bir CNN/CRNN ile değiştirilebilir;
   arayüz, geri bildirim ve versiyonlama yapısı aynı kalır.
+
+## Otopark listesi (il / ilçe / otopark seçimi)
+
+Çıkış ekranındaki ilk seçim ve Ayarlar sayfasındaki il, ilçe ve otopark alanları İSPARK'ın gerçek otopark
+listesinden gelir (İBB Açık Veri: `https://api.ibb.gov.tr/ispark/Park`, kimlik doğrulama gerektirmez).
+Liste günde bir kez yüklenir. İl alanı İstanbul olarak sabittir; ilçe seçilince yalnızca o ilçedeki
+otoparklar listelenir. Otoparkın tipi (kapalı/açık) servisten biliniyorsa otomatik gelir.
+
+`api.ibb.gov.tr` yalnızca Türkiye'deki ağlardan yanıt verir. Streamlit Cloud'da canlı çağrı çalışmayacağı için
+uygulama repodaki `data/ispark_otoparklar.json` dosyasını kullanır. Bu dosyayı oluşturmak veya güncellemek için
+Türkiye'deki bir makinede repo kökünde şu komutu çalıştırıp dosyayı commit edin:
+
+```
+python otopark_listesi.py
+```
+
+Dosya yoksa ilçe listesi tarife tablosundan gelir ve otopark seçimi boş kalır; uygulama yine çalışır.
