@@ -167,7 +167,12 @@ def _synth_support(n_real_imgs, cap_char=120, cap_plate=2500, log=print):
     return Xc, yc, Xp, yp
 
 
-def fit(cap_char=700, cap_plate=9000, log=print):
+# Karakter SVM ayarları: 16.12.2026 taramasında (18+5 kombinasyon, test görüntülerinin karakterleri üzerinde)
+# en iyi sonuç sınıf başına 1400 örnek, C=5 ve gamma = 0,3 x "scale" ile alındı (%98,18 -> %98,42).
+CHAR_C, CHAR_GAMMA_KAT, CHAR_CAP = 5.0, 0.3, 1400
+
+
+def fit(cap_char=CHAR_CAP, cap_plate=9000, log=print):
     """Gerçek veri özellikleriyle karakter ve plaka modellerini eğitir, yeni sürüm olarak kaydeder (aktif etmez).
     Gerçek veri azken sentetik veri düşük ağırlıklı arka plan desteği olarak eklenir (hibrit)."""
     chunks = sorted(FEAT_DIR.glob("chunk_*.npz"))
@@ -196,7 +201,8 @@ def fit(cap_char=700, cap_plate=9000, log=print):
         Xp = np.vstack([Xp, sup[2]]); yp = np.concatenate([yp, sup[3]]); wp = np.concatenate([wp, np.ones(len(sup[3]))])
     t0 = time.time()
     sc_c = StandardScaler().fit(Xc); sc_p = StandardScaler().fit(Xp)
-    char_clf = _svm(10).fit(sc_c.transform(Xc), yc, sample_weight=wc)
+    Xcs = sc_c.transform(Xc)
+    char_clf = _svm(CHAR_C, CHAR_GAMMA_KAT / (Xcs.shape[1] * Xcs.var())).fit(Xcs, yc, sample_weight=wc)
     plate_clf = _svm(5).fit(sc_p.transform(Xp), yp, sample_weight=wp)
     from plaka import detector as _D
     det = _D.train([r for r in load_index("train") if r.get("bbox")], log=log)

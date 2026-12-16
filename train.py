@@ -135,7 +135,10 @@ def load_reader(version=None):
         return None, None
     d = MODELS_DIR / version
     m = joblib.load(d / "model.joblib")
-    return PlateReader(m["char_clf"], m["plate_clf"], m["scaler_c"], m["scaler_p"], m.get("calibrator"), m.get("detector")), version
+    reader = PlateReader(m["char_clf"], m["plate_clf"], m["scaler_c"], m["scaler_p"], m.get("calibrator"),
+                         m.get("detector"))
+    reader.pts_calibrator = m.get("pts_calibrator")
+    return reader, version
 
 
 def list_versions():
@@ -213,12 +216,12 @@ def calibrate_existing(version=None, log=print):
 
 
 # ------------------------------------------------------------------ eğitim
-def _svm(C):
+def _svm(C, gamma="scale"):
     """Olasılık çıktılı RBF-SVM (Platt kalibrasyonu)."""
     try:
-        return CalibratedClassifierCV(SVC(C=C, gamma="scale"), cv=3, method="sigmoid", ensemble=False)
+        return CalibratedClassifierCV(SVC(C=C, gamma=gamma), cv=3, method="sigmoid", ensemble=False)
     except TypeError:  # çok eski scikit-learn
-        return SVC(C=C, gamma="scale", probability=True)
+        return SVC(C=C, gamma=gamma, probability=True)
 
 
 def is_validation(fname: str) -> bool:
@@ -301,7 +304,7 @@ def train(log=print, seed=0):
 
     n_fb_used = 0
     if feedback:
-        log(f"Geri bildirim görüntüsü: {len(feedback)} — mevcut modelle hizalanıyor")
+        log(f"Geri bildirim görüntüsü: {len(feedback)}, mevcut modelle hizalanıyor")
         fb_train = [r for r in feedback if not is_validation(r["file"])]
         log(f"  eğitim: {len(fb_train)}, doğrulama (eğitime girmeyen): {len(feedback) - len(fb_train)}")
         for r in fb_train:
@@ -324,7 +327,7 @@ def train(log=print, seed=0):
             n_fb_used += 1
         log(f"Eğitime katılan geri bildirim: {n_fb_used}/{len(fb_train)}")
 
-    log(f"Karakter örneği: {len(Xc)} | Plaka örneği: {len(Xp)} — modeller eğitiliyor")
+    log(f"Karakter örneği: {len(Xc)} | Plaka örneği: {len(Xp)}, modeller eğitiliyor")
     Xc, Xp = np.array(Xc, np.float32), np.array(Xp, np.float32)
     sc_c = StandardScaler().fit(Xc)
     sc_p = StandardScaler().fit(Xp)
@@ -387,7 +390,7 @@ def train(log=print, seed=0):
     log(f"{version}: test plaka doğruluğu {test_m['plate_acc']:.1%}, karakter {test_m['char_acc']:.1%}"
         + (f", gerçek doğrulama {fb_m['plate_acc']:.1%} (önceki model {prev_fb_m['plate_acc']:.1%})"
            if fb_m and prev_fb_m else "")
-        + (" — AKTİF" if promote else " — önceki modelden kötü, aktif edilmedi"))
+        + (" (AKTİF)" if promote else " (önceki modelden kötü, aktif edilmedi)"))
     return meta
 
 

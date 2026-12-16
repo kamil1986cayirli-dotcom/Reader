@@ -20,6 +20,7 @@ from .config import (CHAR_H, CHAR_W, CLASSES, CLS2IDX, DIGITS, LETTERS,
 # Hipotez seçimi ağırlıkları
 W_DROP, W_GARB, W_PLATE = 2.0, 8.0, 0.3
 W_UNC, W_WIDE, W_PRIOR = 1.0, 1.0, 1.0  # dışarıda kalan karakter, birleşik karakter, plaka görünümü
+W_LEN = 0.25  # karakter başına küçük pay: kenardaki karakteri düşüren kısa okumalar öne geçmesin
 
 GARBAGE = len(CLASSES)  # "karakter değil" sınıfı (yanlış kesitleri cezalandırır)
 DIGIT_IDX = np.array([CLS2IDX[c] for c in DIGITS])
@@ -486,7 +487,7 @@ def is_valid_plate(t: str) -> bool:
 
 
 # ---------------------------------------------------------------- uçtan uca
-SUPERSET_MARGIN = 0.12
+SUPERSET_MARGIN = 0.3
 
 
 def _is_subsequence(short, long):
@@ -522,6 +523,7 @@ class PlateReader:
         self.scaler_c = scaler_c
         self.scaler_p = scaler_p
         self.calibrator = calibrator  # okuma özelliklerinden P(plaka doğru) tahmini
+        self.pts_calibrator = None    # aynı özelliklerden P(PTS okuması doğru) tahmini (PTS'ye özgü)
 
     def plate_confidence(self, feats, char_conf):
         """Plakanın bütün olarak doğru olma olasılığı, daima 0-1 arası."""
@@ -597,7 +599,8 @@ class PlateReader:
                 + W_PLATE * math.log(max(plate_score, 1e-3))
                 - W_UNC * min(h.get("unc", 0.0), 3.0)
                 - W_WIDE * max(0.0, h.get("wide", 1.0) - 1.6)
-                + W_PRIOR * h.get("prior", 0.0))
+                + W_PRIOR * h.get("prior", 0.0)
+                + W_LEN * (len(h["text"]) - 7))
 
     def read_plate_image(self, plate_img):
         hs = self.plate_hypotheses(plate_img)
@@ -682,6 +685,10 @@ class PlateReader:
         for rank, i in enumerate(order):
             if rank >= 5 and scores[i] < 0.01:  # zayıf adaylarla vakit kaybetme
                 break
+            if EARLY_STOP is not None and cands and rank >= EARLY_MIN_RANK:
+                top = max(cands, key=lambda h: h["score"])
+                if top["score"] >= EARLY_STOP and min(top["conf"]) >= 0.5:
+                    break  # güçlü bir okuma bulundu: kalan (daha zayıf) adaylarla vakit kaybetme
             for sx, sy in self.VARIANTS:
                 q = expand_quad(quads[i], sx, sy)
                 warp = warp_plate(img, q)
@@ -728,10 +735,11 @@ class PlateReader:
         return best, alts
 
 
+EARLY_STOP = None       # hız: bu puanı geçen okuma bulununca kalan plaka adayları denenmez (None = kapalı)
+EARLY_MIN_RANK = 2
 SQUARE_ENABLED = True   # kare (iki satırlı) plaka okuma yolu
 SQUARE_TRIGGER = -2.5   # tek satır okuması bu puanın altındaysa kare plaka da denenir
 SQUARE_MARGIN = 0.5     # kare okuma ancak tek satırdan bu kadar iyiyse seçilir
-FUSE_MARGIN = 0.5  # PTS okuması, modelin en iyi okumasına bu kadar puan yakınsa PTS seçilir
 
 
 def forced_lp(P, text):
@@ -741,29 +749,68 @@ def forced_lp(P, text):
     return float(np.mean([math.log(max(P[i, CLS2IDX[c]], 1e-6)) for i, c in enumerate(text)]))
 
 
-def fuse_decision(best, cands, pts_text, margin=None):
-    """Model sonucu (read(..., return_all="raw")) ile PTS okumasını birleştirir.
-    Dönüş: (plaka, kaynak, güven) — kaynak: 'ortak' | 'pts' | 'model'."""
-    margin = FUSE_MARGIN if margin is None else margin
+PTS_VARSAYILAN_GUVEN = 0.92  # PTS okuması modelle puanlanamadığında kullanılır: PTS'nin ölçülen genel doğruluğu
+
+
+def pts_guveni(reader, best, cands, pts_text):
+    """PTS okumasının doğru olma olasılığı. PTS metni, modelin aynı plaka görüntüsündeki karakter
+    olasılıklarıyla puanlanır; bu özellikler PTS okumalarının gerçek doğruluğuyla ayrıca kalibre edilir
+    (pts_calibrator). Aynı uzunlukta aday yoksa (None, None) döner."""
+    top = cands[0]["score"] if cands else 0.0
+    secim = None
+    for h in cands:
+        if h.get("P") is None:
+            continue
+        lp = forced_lp(h["P"], pts_text)
+        if lp is None:
+            continue
+        sc = h["score"] - h["lp"] + lp
+        if secim is None or sc > secim[0]:
+            secim = (sc, h)
+    if secim is None or reader is None:
+        return None, None
+    sc, h = secim
+    cc = [float(h["P"][i, CLS2IDX[c]]) for i, c in enumerate(pts_text)]
+    rakip = max((c["score"] for c in cands if c["text"] != pts_text), default=sc - 5.0)
+    feats = confidence_features(cc, sc - rakip, h["plate_score"], h.get("unc", 0.0), h.get("wide", 1.0),
+                                h.get("prior", 0.0), h.get("drop_pen", 0.0))
+    pc = getattr(reader, "pts_calibrator", None)
+    if pc is not None:  # PTS'nin kendi hata örüntüsüyle kalibre edilmiş güven
+        return float(pc.predict_proba([feats])[0, 1]), sc
+    return reader.plate_confidence(feats, cc), sc
+
+
+def tek_sonuc(best, cands, pts_text, reader=None):
+    """PTS ve model okumasından tek sonuç üretir.
+
+    İkisi aynı okuduysa o plaka döner (kaynak 'ortak'). Farklıysa güveni yüksek olan döner
+    (kaynak 'model' veya 'pts'). PTS okuması yoksa ya da geçersizse model sonucu döner.
+    """
     pts_text = (pts_text or "").replace(" ", "").upper()
+    model, mg = best.plate, float(best.confidence)
+    sonuc = dict(model_plaka=model, model_guven=mg, pts_plaka=pts_text, pts_guven=None)
     if not pts_text or not is_valid_plate(pts_text):
-        return best.plate, "model", best.confidence
-    if best.plate == pts_text:
-        return best.plate, "ortak", max(best.confidence, 0.99)
-    if not cands or not best.plate:  # model okuyamadı: PTS okuması kullanılır
-        return pts_text, "pts", 0.5
-    if best.plate.startswith(pts_text):  # PTS'nin tipik hatası son karakteri düşürmek
-        return best.plate, "model", best.confidence
-    top = cands[0]["score"]
-    fs = [h["score"] - h["lp"] + lp for h in cands if (lp := forced_lp(h["P"], pts_text)) is not None]
-    if fs and top - max(fs) <= margin:
-        return pts_text, "pts", best.confidence
-    return best.plate, "model", best.confidence
+        return dict(sonuc, plaka=model, kaynak="model", guven=mg)
+    if model == pts_text:
+        return dict(sonuc, plaka=model, kaynak="ortak", guven=max(mg, 0.99), pts_guven=max(mg, 0.99))
+    pg, _ = pts_guveni(reader, best, cands, pts_text) if cands else (None, None)
+    if pg is None:
+        pg = PTS_VARSAYILAN_GUVEN
+    sonuc["pts_guven"] = float(pg)
+    if not model or pg > mg:
+        return dict(sonuc, plaka=pts_text, kaynak="pts", guven=float(pg))
+    return dict(sonuc, plaka=model, kaynak="model", guven=mg)
 
 
-def fuse_with_pts(reader, img, pts_text, margin=None, pts_bbox=None):
+def fuse_decision(best, cands, pts_text, reader=None):
+    """Geriye uyumluluk: (plaka, kaynak, güven). kaynak: 'ortak', 'pts' veya 'model'."""
+    r = tek_sonuc(best, cands, pts_text, reader)
+    return r["plaka"], r["kaynak"], r["guven"]
+
+
+def fuse_with_pts(reader, img, pts_text, pts_bbox=None):
     best, cands = reader.read(img, return_all="raw", pts_bbox=pts_bbox)
-    return fuse_decision(best, cands, pts_text, margin)
+    return fuse_decision(best, cands, pts_text, reader)
 
 
 def draw_result(img: np.ndarray, res: Result) -> np.ndarray:

@@ -61,7 +61,7 @@ def _restore_layout():
 _restore_layout()
 
 from plaka.config import AUTO_RETRAIN_EVERY, FEEDBACK_DIR, MODELS_DIR  # noqa: E402
-from plaka.pipeline import draw_result, draw_segments, format_plate, is_valid_plate, fuse_decision  # noqa: E402
+from plaka.pipeline import draw_result, draw_segments, format_plate, is_valid_plate, tek_sonuc  # noqa: E402
 from plaka.realdata import parse_name  # noqa: E402
 from plaka.arac_tipi import (ARAC_TIPLERI, GUVEN_ESIGI, AracTipiTahminci, egit as arac_tipi_egit,  # noqa: E402
                              etiket_kaydet as arac_tipi_etiket_kaydet, plaka_kutusu)
@@ -351,9 +351,10 @@ def oku_ve_dogrula(name, data, pts_elle=""):
         cache[key] = (img, meta, res, cands)
     img, meta, res, cands = cache[key]
     pts = (meta["plate"] or pts_elle or "").replace(" ", "").upper()
-    final, src, _ = fuse_decision(res, cands, pts)
-    return {"key": key, "img": img, "res": res, "pts": pts, "model": res.plate or "", "nihai": final,
-            "dogrulandi": src == "ortak", "kamera_zamani": kamera_zamani(meta["time"]),
+    t = tek_sonuc(res, cands, pts, reader)
+    return {"key": key, "img": img, "res": res, "pts": pts, "model": res.plate or "", "nihai": t["plaka"],
+            "kaynak": t["kaynak"], "guven": t["guven"], "model_guven": t["model_guven"], "pts_guven": t["pts_guven"],
+            "dogrulandi": t["kaynak"] == "ortak", "kamera_zamani": kamera_zamani(meta["time"]),
             "kutu": plaka_kutusu(meta["bbox"], res.quad)}
 
 
@@ -423,9 +424,13 @@ def fis_html(r):
 def okuma_detayi(o):
     with st.expander("Okuma detayı"):
         st.image(to_rgb(draw_result(o["img"], o["res"])), width="stretch")
-        st.markdown(f'<div class="muted">PTS okuması: <b>{html.escape(format_plate(o["pts"]) or "yok")}</b> · '
-                    f'Model okuması: <b>{html.escape(format_plate(o["model"]) or "yok")}</b></div>',
-                    unsafe_allow_html=True)
+        pg = f' (güven %{o["pts_guven"] * 100:.0f})' if o.get("pts_guven") is not None else ""
+        kaynak = {"ortak": "PTS ve model aynı okudu", "pts": "güveni yüksek olan PTS okuması seçildi",
+                  "model": "güveni yüksek olan model okuması seçildi"}[o["kaynak"]]
+        st.markdown(f'<div class="muted">PTS okuması: <b>{html.escape(format_plate(o["pts"]) or "yok")}</b>{pg} · '
+                    f'Model okuması: <b>{html.escape(format_plate(o["model"]) or "yok")}</b> '
+                    f'(güven %{o["model_guven"] * 100:.0f})<br>Sonuç: <b>{html.escape(format_plate(o["nihai"]))}</b>, '
+                    f'{kaynak}.</div>', unsafe_allow_html=True)
 
 
 def pts_eksik_girdisi(o, onek):
@@ -806,11 +811,13 @@ def sayfa_okuma():
             if h["text"] not in seen:
                 seen.add(h["text"])
                 alts.append((h["text"], h["score"]))
-        final, src, conf = fuse_decision(res, cands, meta["plate"])
+        t = tek_sonuc(res, cands, meta["plate"], reader)
+        final, src, conf = t["plaka"], t["kaynak"], t["guven"]
         res.model_plate, res.pts_plate, res.source = res.plate, meta["plate"] or "", src
-        if src == "pts" and final != res.plate:
-            res.plate, res.confidence = final, conf
+        res.model_guven, res.pts_guven = t["model_guven"], t["pts_guven"]
+        if final != res.plate:
             alts = [(final, 0.0)] + [a for a in alts if a[0] != final]
+        res.plate, res.confidence = final, conf
         results.append((name, data, img, res, alts))
 
     if len(results) > 1:
@@ -836,11 +843,12 @@ def sayfa_okuma():
                 st.markdown('<div class="sec-title">Okunan plaka</div>' + plate_html(res.plate), unsafe_allow_html=True)
                 st.markdown(confidence_html(s), unsafe_allow_html=True)
                 if getattr(res, "pts_plate", ""):
-                    kaynak = {"ortak": "Model ve PTS aynı okudu", "pts": "PTS okuması seçildi (görüntüyle uyumlu)",
-                              "model": "Model okuması seçildi"}[res.source]
-                    st.markdown(f'<div class="muted">PTS: {html.escape(format_plate(res.pts_plate))} · '
-                                f'Model: {html.escape(format_plate(res.model_plate) or "-")} · {kaynak}</div>',
-                                unsafe_allow_html=True)
+                    kaynak = {"ortak": "Model ve PTS aynı okudu", "pts": "Güveni yüksek olan PTS okuması seçildi",
+                              "model": "Güveni yüksek olan model okuması seçildi"}[res.source]
+                    pg = f" (%{res.pts_guven * 100:.0f})" if res.pts_guven is not None else ""
+                    st.markdown(f'<div class="muted">PTS: {html.escape(format_plate(res.pts_plate))}{pg} · '
+                                f'Model: {html.escape(format_plate(res.model_plate) or "-")} '
+                                f'(%{res.model_guven * 100:.0f}) · {kaynak}</div>', unsafe_allow_html=True)
                 if res.char_conf:
                     st.markdown('<div class="sec-title">Karakter bazında güven</div>'
                                 + chips_html(res.plate, res.char_conf), unsafe_allow_html=True)
