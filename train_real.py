@@ -3,6 +3,7 @@
 Adımlar (her biri parça parça çalışır, kaldığı yerden devam eder):
 
   python -m plaka.realdata index <klasör>        # 1) içe al, araç bazında eğitim/test ayır
+  python -m plaka.realdata ekle <klasör>         #    (sonraki turlar) yeni klasörü mevcut indekse ekle
   python -m plaka.realdata align --limit 800     # 2) PTS etiketlerini modelle hizala (bitene kadar tekrarla)
   python -m plaka.train_real features --limit 1500   # 3) özellik çıkar (bitene kadar tekrarla)
   python -m plaka.train_real fit                 # 4) modeli eğit -> yeni sürüm (henüz aktif değil)

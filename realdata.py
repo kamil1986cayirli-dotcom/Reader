@@ -158,6 +158,31 @@ def build_index(folder, log=print, test_ratio=None):
     return stats
 
 
+def add_folder(folder, log=print):
+    """Yeni bir klasördeki görüntüleri mevcut indekse eğitim kaydı olarak ekler (indeksi yeniden kurmaz).
+    Aynı içerikteki görüntüler (md5) tekrar eklenmez. Etiket dosya adındaki plakadan alınır."""
+    rows = load_index()
+    seen = {r["md5"] for r in rows}
+    yeni = []
+    for p in sorted(Path(folder).rglob("*")):
+        if p.suffix.lower() not in IMG_EXT:
+            continue
+        data = p.read_bytes()
+        md5 = hashlib.md5(data).hexdigest()
+        if md5 in seen or cv2.imdecode(np.frombuffer(data, np.uint8), cv2.IMREAD_REDUCED_COLOR_4) is None:
+            continue
+        seen.add(md5)
+        plate = plate_from_name(p.name) or ""
+        bb = parse_name(p.name)["bbox"]
+        yeni.append({"file": str(p.resolve()), "plate": plate, "pts_plate": plate,
+                     "split": "train" if plate else "okunamayan", "md5": md5, "bbox": json.dumps(bb) if bb else ""})
+    if yeni:
+        with open(INDEX, "a", newline="", encoding="utf-8") as f:
+            csv.DictWriter(f, fieldnames=["file", "plate", "pts_plate", "split", "md5", "bbox"]).writerows(yeni)
+    log(f"{len(yeni)} yeni görüntü eklendi. Sonraki adımlar: align, features, fit")
+    return len(yeni)
+
+
 def load_index(split=None):
     if not INDEX.exists():
         return []
@@ -332,6 +357,8 @@ if __name__ == "__main__":
     cmd = sys.argv[1] if len(sys.argv) > 1 else "report"
     if cmd == "index":
         build_index(sys.argv[2])
+    elif cmd == "ekle":
+        add_folder(sys.argv[2])
     elif cmd == "align":
         from .train import load_reader
         lim = int(sys.argv[sys.argv.index("--limit") + 1]) if "--limit" in sys.argv else 500

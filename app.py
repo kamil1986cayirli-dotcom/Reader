@@ -65,7 +65,8 @@ from plaka.pipeline import draw_result, draw_segments, format_plate, is_valid_pl
 from plaka.realdata import parse_name  # noqa: E402
 from plaka.arac_tipi import (ARAC_TIPLERI, GUVEN_ESIGI, AracTipiTahminci, egit as arac_tipi_egit,  # noqa: E402
                              etiket_kaydet as arac_tipi_etiket_kaydet, plaka_kutusu)
-from plaka.otopark import (otopark_listesi, DILIM_ADLARI, OTOPARK_DILIMLERI, TARIFE_DONEMI, TARIFE_NOTU,  # noqa: E402
+from plaka.otopark import (giris_eslestir, otopark_listesi, DILIM_ADLARI, OTOPARK_DILIMLERI,  # noqa: E402
+                           TARIFE_DONEMI, TARIFE_NOTU,
                            HGSHatasi, hgs_canli_mi, hgs_istemcisi, Kayitlar, islem_no_uret, kamera_zamani, sure_yazi,
                            ucret_hesapla)
 from plaka.train import (append_feedback, current_version, list_versions,  # noqa: E402
@@ -352,7 +353,8 @@ def oku_ve_dogrula(name, data, pts_elle=""):
     img, meta, res, cands = cache[key]
     pts = (meta["plate"] or pts_elle or "").replace(" ", "").upper()
     t = tek_sonuc(res, cands, pts, reader)
-    return {"key": key, "img": img, "res": res, "pts": pts, "model": res.plate or "", "nihai": t["plaka"],
+    alternatifler = list(dict.fromkeys(h["text"] for h in cands[:12] if h["text"]))[:5]
+    return {"key": key, "alternatifler": alternatifler, "img": img, "res": res, "pts": pts, "model": res.plate or "", "nihai": t["plaka"],
             "kaynak": t["kaynak"], "guven": t["guven"], "model_guven": t["model_guven"], "pts_guven": t["pts_guven"],
             "dogrulandi": t["kaynak"] == "ortak", "kamera_zamani": kamera_zamani(meta["time"]),
             "kutu": plaka_kutusu(meta["bbox"], res.quad)}
@@ -558,21 +560,35 @@ def sayfa_cikis():
         st.error("Görüntü okunamadı")
         return
 
-    plaka, grup = o["nihai"], a["grup"]
+    grup = a["grup"]
     eslesen = st.session_state.setdefault("_cikis", {})
-    giris = None
-    if o["dogrulandi"]:
-        giris = kayit.giris_getir(eslesen[k0]) if k0 in eslesen else kayit.acik_giris(plaka)
     cz = islem_zamani("cikis", o)
-    adim = [("Plaka doğrulama", "ok" if o["dogrulandi"] else "bad"), ("Giriş eşleştirme", "off"),
+    if k0 in eslesen:  # bu çıkış daha önce eşleştirildi (otomatik veya operatör onayıyla)
+        giris, durum, adaylar = kayit.giris_getir(eslesen[k0]["giris"]), eslesen[k0]["durum"], []
+    else:
+        durum, adaylar = giris_eslestir(o["pts"], o["model"], o["alternatifler"], kayit.acik_plakalar())
+        giris = kayit.acik_giris(adaylar[0]) if durum in ("kesin", "teyit") else None
+    if st.session_state.get(f"red_{k0}"):
+        giris, durum = None, "yok"
+    plaka = giris["plaka"] if giris else o["nihai"]
+    eslesme_notu = {"kesin": "PTS ve model aynı okudu", "teyit": "PTS ve model farklı; okumalardan biri giriş kaydıyla eşleşti",
+                    "operator": "Benzer giriş kaydı operatör onayıyla eşleştirildi"}.get(durum, "")
+    adim = [("Plaka doğrulama", "ok" if giris else "bad"), ("Giriş eşleştirme", "off"),
             ("Ücret hesabı", "off"), ("HGS tahsilat", "off")]
-    sonuc, detay, fis = None, "", []
+    sonuc, detay, fis, onay_adaylari = None, "", [], []
 
-    if not o["dogrulandi"]:
-        sonuc = ("bad", "Gişeye yönlendirildi", "PTS ve model plakayı farklı okudu")
+    if giris is None and durum == "benzer":
+        adim[1] = ("Giriş eşleştirme", "bad")
+        onay_adaylari = adaylar
+        sonuc = ("warn", "Operatör onayı gerekli",
+                 f"Okunan plaka ({format_plate(o['nihai']) or 'okunamadı'}) için birebir giriş kaydı yok. "
+                 f"Benzer giriş kaydı: {', '.join(format_plate(p) for p in adaylar)}")
     elif giris is None:
         adim[1] = ("Giriş eşleştirme", "bad")
-        sonuc = ("bad", "Gişeye yönlendirildi", "Bu plakaya ait açık giriş kaydı bulunamadı")
+        neden = "Okunan plakaya ait açık giriş kaydı bulunamadı"
+        if o["pts"] and o["model"] and o["pts"] != o["model"]:
+            neden += " (PTS ve model farklı okudu)"
+        sonuc = ("bad", "Gişeye yönlendirildi", neden)
     else:
         adim[1] = ("Giriş eşleştirme", "ok")
         gz = datetime.fromisoformat(giris["giris_zamani"])
@@ -586,7 +602,7 @@ def sayfa_cikis():
             adim[2] = ("Ücret hesabı", "ok")
             tutar, aciklama = ucret_hesapla(dakika, grup, a["ucretsiz_dk"])
             islem_no = islem_no_uret(giris["id"], plaka)
-            eslesen[k0] = giris["id"]
+            eslesen[k0] = {"giris": giris["id"], "durum": durum}
             if kayit.odenmis_cikis(islem_no) is None and not st.session_state.get(f"hgs_{islem_no}"):
                 st.session_state[f"hgs_{islem_no}"] = True
                 hgs_tahsil(o, giris, plaka, gz, cz, dakika, tutar, a, f.name)
@@ -599,7 +615,7 @@ def sayfa_cikis():
                 sonuc = ("ok", f"Ödeme alındı · {son['tutar']:.0f} TL", "Bariyer açıldı, araç çıkış yapabilir")
             else:
                 sonuc = ("bad", "Gişeye yönlendirildi", f"HGS tahsilatı yapılamadı: {son['aciklama'] if son else ''}")
-            fis = [("Otopark", html.escape(a["park_adi"])), ("Giriş", f"{gz:%d.%m.%Y %H:%M}"), ("Çıkış", f"{cz:%d.%m.%Y %H:%M}"),
+            fis = [("Otopark", html.escape(a["park_adi"])), ("Eşleşme", eslesme_notu), ("Giriş", f"{gz:%d.%m.%Y %H:%M}"), ("Çıkış", f"{cz:%d.%m.%Y %H:%M}"),
                    ("Kalma süresi", sure_yazi(dakika)), ("Tarife", "; ".join(aciklama)),
                    ("Ücret", f"<b>{tutar} TL</b>"),
                    ("Ödeme", "HGS" if tutar else "Ücretsiz süre"), ("İşlem no", islem_no)]
@@ -617,6 +633,15 @@ def sayfa_cikis():
                 arac_tipi_alani(o, plaka, f.name)
             if fis:
                 st.markdown(fis_html(fis), unsafe_allow_html=True)
+            for p in onay_adaylari:
+                g_ = kayit.acik_giris(p)
+                if g_ and st.button(f"Bu araç {format_plate(p)} (giriş {g_['giris_zamani'][11:16]}): onayla ve tahsil et",
+                                    key=f"onay_{k0}_{p}", type="primary", width="stretch"):
+                    eslesen[k0] = {"giris": g_["id"], "durum": "operator"}
+                    st.rerun()
+            if onay_adaylari and st.button("Hiçbiri değil, gişeye yönlendir", key=f"red_{k0}", width="stretch"):
+                st.session_state[f"red_{k0}"] = True
+                st.rerun()
             if sonuc[0] == "bad" and giris is not None and adim[3][1] == "bad":
                 if st.button("HGS'yi yeniden dene", key=f"tekrar_{k0}", width="stretch"):
                     st.session_state.pop(f"hgs_{islem_no_uret(giris['id'], plaka)}", None)

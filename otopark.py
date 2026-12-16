@@ -201,6 +201,44 @@ def hgs_canli_mi():
     return os.environ.get("HGS_MOD", "simulasyon") == "canli"
 
 
+def plaka_farki(a, b):
+    """İki plaka arasındaki düzenleme uzaklığı (karakter değişimi, eksik veya fazla karakter)."""
+    onceki = list(range(len(b) + 1))
+    for i, ca in enumerate(a, 1):
+        simdiki = [i]
+        for j, cb in enumerate(b, 1):
+            simdiki.append(min(onceki[j] + 1, simdiki[j - 1] + 1, onceki[j - 1] + (ca != cb)))
+        onceki = simdiki
+    return onceki[-1]
+
+
+def giris_eslestir(pts, model, alternatifler, acik_plakalar):
+    """Çıkış okumasını içerideki araçlarla eşleştirir.
+
+    Dönüş: (durum, adaylar)
+      'kesin'  PTS ve model aynı okudu ve bu plakanın açık giriş kaydı var
+      'teyit'  PTS ile model farklı, ama ikisinden yalnızca biri açık bir giriş kaydıyla birebir eşleşiyor
+               (giriş kaydı da girişte iki sistemle doğrulandığı için bu eşleşme kabul edilir)
+      'benzer' birebir eşleşme yok; bir karakter farkla eşleşen kayıt(lar) var, operatör onayı gerekir
+      'yok'    eşleşen kayıt yok
+    adaylar: eşleşen giriş plakaları
+    """
+    acik = set(acik_plakalar)
+    okunan = [p for p in dict.fromkeys([pts, model]) if p]
+    if pts and pts == model and pts in acik:
+        return "kesin", [pts]
+    birebir = [p for p in okunan if p in acik]
+    if len(okunan) == 2 and len(birebir) == 1:
+        return "teyit", birebir
+    if len(birebir) == 2:  # iki okuma iki farklı araca denk geliyor: karar operatörün
+        return "benzer", birebir
+    if len(okunan) == 1 and birebir:  # tek sistem okudu (ör. PTS okuyamadı)
+        return "benzer", birebir
+    bakilan = list(dict.fromkeys(okunan + [p for p in alternatifler if p]))
+    benzer = sorted({g for g in acik for p in bakilan if plaka_farki(p, g) == 1 or p == g})
+    return ("benzer", benzer) if benzer else ("yok", [])
+
+
 def islem_no_uret(giris_id, plaka):
     """Aynı giriş için her denemede aynı numara: HGS tarafında mükerrer çekimi engeller."""
     return "ISP-" + hashlib.sha1(f"{giris_id}|{plaka}".encode()).hexdigest()[:12].upper()
@@ -251,6 +289,9 @@ class Kayitlar:
              _simdi().isoformat(timespec="seconds")))
         self.db.commit()
         return cur.lastrowid, True
+
+    def acik_plakalar(self):
+        return [r["plaka"] for r in self.db.execute("SELECT plaka FROM giris WHERE durum='ACIK'")]
 
     def acik_giris(self, plaka):
         return self.db.execute("SELECT * FROM giris WHERE plaka=? AND durum='ACIK' ORDER BY id DESC LIMIT 1",
