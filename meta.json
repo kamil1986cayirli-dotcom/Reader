@@ -1,7 +1,7 @@
 {
-  "version": "v015",
-  "trained_at": "2026-12-16T14:22:00",
-  "parent": "v014",
+  "version": "v016",
+  "trained_at": "2026-12-16T18:33:06",
+  "parent": "v015",
   "data": "gercek",
   "n_char_samples": 46213,
   "n_plate_samples": 15861,
@@ -71,14 +71,14 @@
     "tur": "CRNN (CNN + 2 katman BiLSTM + CTC), ONNX",
     "giris": "1x32x128 gri",
     "dosya": "derin.onnx",
-    "egitim": "1740 gerçek + 537 test görüntüsü kırpımı, 1600 sentetik plaka, 250 tur",
+    "egitim": "v015 derin modelinden ince ayar: O/I 3 kat, Y/V 2 kat ağırlık, 1500 O/D-Y/V-I ağırlıklı sentetik plaka, 3 yeni zor görüntü",
     "olcum_modeli_test": {
-      "derin": 0.9819,
+      "derin": 0.9837,
       "pts": 0.9383,
       "klasik": 0.9746,
-      "uclu_sonuc": 0.9982,
-      "yeni_zor_10": "9/10 derin, 9/10 üçlü"
+      "uclu_sonuc": 0.9982
     },
     "not": "Ölçüm, test görüntüleri dışarıda bırakılarak eğitilen ölçüm modeliyle yapıldı; kalibrasyon aynı okumalardan"
-  }
+  },
+  "not_v016": "34NOY905, 34PYP702, 34ROT793 eğitime eklendi; kalibratörler v015ten"
 }
