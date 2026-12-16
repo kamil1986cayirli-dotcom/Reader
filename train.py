@@ -12,6 +12,7 @@ Her eğitim turu:
 import csv
 import hashlib
 import json
+import os
 import random
 import time
 from datetime import datetime
@@ -129,6 +130,17 @@ def current_version():
     return p.read_text().strip() if p.exists() else None
 
 
+def derin_modeli_tasi(kaynak_surum, hedef_dizin):
+    """Klasik model yeniden eğitildiğinde derin model dosyalarını önceki sürümden yeni sürüme kopyalar."""
+    import shutil
+    if not kaynak_surum:
+        return
+    for ad in ("derin.onnx", "derin.json"):
+        f = MODELS_DIR / kaynak_surum / ad
+        if f.exists():
+            shutil.copy(f, hedef_dizin / ad)
+
+
 def load_reader(version=None):
     version = version or current_version()
     if not version:
@@ -138,6 +150,13 @@ def load_reader(version=None):
     reader = PlateReader(m["char_clf"], m["plate_clf"], m["scaler_c"], m["scaler_p"], m.get("calibrator"),
                          m.get("detector"))
     reader.pts_calibrator = m.get("pts_calibrator")
+    reader.derin = None
+    if os.environ.get("PLAKA_DERIN", "1") != "0":
+        try:
+            from .derin import DerinOkuyucu
+            reader.derin = DerinOkuyucu.yukle(d)
+        except ImportError:  # onnxruntime kurulu değilse derin okuma devre dışı kalır
+            reader.derin = None
     return reader, version
 
 
@@ -359,6 +378,7 @@ def train(log=print, seed=0):
     joblib.dump({"char_clf": char_clf, "plate_clf": plate_clf, "scaler_c": sc_c, "scaler_p": sc_p,
                  "calibrator": calibrator},
                 vdir / "model.joblib", compress=3)
+    derin_modeli_tasi(prev_version, vdir)
 
     prev_meta = json.loads((MODELS_DIR / prev_version / "meta.json").read_text()) if prev_version else None
     if prev_meta is None:

@@ -1,0 +1,17 @@
+{
+  "surum": "crnn-v1",
+  "alfabe": "0123456789ABCDEFGHIJKLMNOPRSTUVYZQWX",
+  "giris": [
+    1,
+    32,
+    128
+  ],
+  "kalibrasyon": {
+    "katsayi": [
+      0.07241979872347379,
+      2.341931654010158
+    ],
+    "sabit": 4.811206322612217,
+    "ornek": 561
+  }
+}

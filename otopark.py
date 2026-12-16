@@ -212,25 +212,28 @@ def plaka_farki(a, b):
     return onceki[-1]
 
 
-def giris_eslestir(pts, model, alternatifler, acik_plakalar):
+def giris_eslestir(pts, model, alternatifler, acik_plakalar, derin=""):
     """Çıkış okumasını içerideki araçlarla eşleştirir.
 
+    Okumalar: PTS, klasik model ve (varsa) derin model.
     Dönüş: (durum, adaylar)
-      'kesin'  PTS ve model aynı okudu ve bu plakanın açık giriş kaydı var
-      'teyit'  PTS ile model farklı, ama ikisinden yalnızca biri açık bir giriş kaydıyla birebir eşleşiyor
-               (giriş kaydı da girişte iki sistemle doğrulandığı için bu eşleşme kabul edilir)
+      'kesin'  en az iki okuma aynı plakayı verdi ve bu plakanın açık giriş kaydı var
+      'teyit'  okumalar farklı, ama bunlardan yalnızca biri açık bir giriş kaydıyla birebir eşleşiyor
+               (giriş kaydı da girişte doğrulandığı için bu eşleşme kabul edilir)
       'benzer' birebir eşleşme yok; bir karakter farkla eşleşen kayıt(lar) var, operatör onayı gerekir
       'yok'    eşleşen kayıt yok
     adaylar: eşleşen giriş plakaları
     """
     acik = set(acik_plakalar)
-    okunan = [p for p in dict.fromkeys([pts, model]) if p]
-    if pts and pts == model and pts in acik:
-        return "kesin", [pts]
+    tum = [p for p in (pts, model, derin) if p]
+    okunan = list(dict.fromkeys(tum))
+    for p in okunan:
+        if tum.count(p) >= 2 and p in acik:
+            return "kesin", [p]
     birebir = [p for p in okunan if p in acik]
-    if len(okunan) == 2 and len(birebir) == 1:
+    if len(okunan) >= 2 and len(birebir) == 1:
         return "teyit", birebir
-    if len(birebir) == 2:  # iki okuma iki farklı araca denk geliyor: karar operatörün
+    if len(birebir) >= 2:  # okumalar farklı araçlara denk geliyor: karar operatörün
         return "benzer", birebir
     if len(okunan) == 1 and birebir:  # tek sistem okudu (ör. PTS okuyamadı)
         return "benzer", birebir

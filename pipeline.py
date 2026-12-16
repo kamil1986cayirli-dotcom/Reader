@@ -513,6 +513,7 @@ class Result:
     segments: list = field(default_factory=list)
     plate_score: float = 0.0
     features: list = None
+    aday_dortgenler: list = None  # derin okuyucuya verilecek plaka dörtgenleri (en olası önce)
 
 
 class PlateReader:
@@ -524,6 +525,7 @@ class PlateReader:
         self.scaler_p = scaler_p
         self.calibrator = calibrator  # okuma özelliklerinden P(plaka doğru) tahmini
         self.pts_calibrator = None    # aynı özelliklerden P(PTS okuması doğru) tahmini (PTS'ye özgü)
+        self.derin = None             # derin öğrenme okuyucusu (plaka.derin.DerinOkuyucu), yoksa devre dışı
 
     def plate_confidence(self, feats, char_conf):
         """Plakanın bütün olarak doğru olma olasılığı, daima 0-1 arası."""
@@ -723,6 +725,10 @@ class PlateReader:
         else:  # okunamadıysa en iyi adayı yine de göster
             q = quads[order[0]]
             best = Result("", 0.0, [], q, warp_plate(img, q), [], float(scores[order[0]]))
+        best.aday_dortgenler = [quads[i] for i in order[:4]]
+        if pts_bbox is not None:
+            from .realdata import bbox_quads
+            best.aday_dortgenler += bbox_quads(pts_bbox)[:2]
         if not return_all:
             return best
         if return_all == "raw":
@@ -800,6 +806,52 @@ def tek_sonuc(best, cands, pts_text, reader=None):
     if not model or pg > mg:
         return dict(sonuc, plaka=pts_text, kaynak="pts", guven=float(pg))
     return dict(sonuc, plaka=model, kaynak="model", guven=mg)
+
+
+def uclu_sonuc(best, cands, pts_text, reader=None, derin=None, img=None):
+    """PTS, klasik model ve derin modelden tek sonuç.
+
+    En az ikisi aynı plakayı okuduysa o plaka döner (çoğunluk). Üçü de farklıysa güveni en
+    yüksek olan döner. Derin model yüklü değilse tek_sonuc ile aynı davranır.
+    """
+    sonuc = tek_sonuc(best, cands, pts_text, reader)
+    sonuc.update(derin_plaka="", derin_guven=None, derin_alternatifler=[])
+    if derin is None or img is None or not best.aday_dortgenler:
+        return sonuc
+    d = derin.oku(mask_overlays(img), best.aday_dortgenler)
+    sonuc.update(derin_plaka=d["plaka"], derin_guven=d["guven"], derin_alternatifler=d["alternatifler"])
+    pts = sonuc["pts_plaka"] if sonuc["pts_plaka"] and is_valid_plate(sonuc["pts_plaka"]) else ""
+    karar = cogunluk_karari([("model", sonuc["model_plaka"], sonuc["model_guven"]),
+                             ("pts", pts, sonuc["pts_guven"] or 0.0),
+                             ("derin", d["plaka"], d["guven"])])
+    if karar:
+        sonuc.update(plaka=karar[0], kaynak=karar[1], guven=karar[2])
+    return sonuc
+
+
+def cogunluk_karari(okumalar):
+    """okumalar: [(kaynak, plaka, güven), ...]. Dönüş: (plaka, kaynak, güven) ya da None.
+
+    En çok kaynağın okuduğu plaka seçilir; her plaka tek kaynaktan geldiyse güveni en yüksek olan.
+    Kaynak adı: üçü aynıysa 'ortak', ikisi aynıysa 'model+pts' gibi, tek kaynaksa o kaynağın adı.
+    """
+    oylar = {}
+    for kaynak, plaka, guven in okumalar:
+        if plaka:
+            oylar.setdefault(plaka, []).append((kaynak, float(guven or 0.0)))
+    if not oylar:
+        return None
+    plaka, destek = max(oylar.items(), key=lambda kv: (len(kv[1]), max(g for _, g in kv[1])))
+    kaynaklar = [k for k, _ in destek]
+    if len(destek) == len(okumalar) and len(destek) > 1:
+        kaynak = "ortak"
+    else:
+        kaynak = "+".join(kaynaklar)
+    # birbirinden bağımsız okumaların aynı sonuca varması güveni artırır
+    guven = 1.0 - float(np.prod([1.0 - min(g, 0.999) for _, g in destek]))
+    if len(destek) >= 2:
+        guven = max(guven, 0.99)
+    return plaka, kaynak, min(guven, 0.999)
 
 
 def fuse_decision(best, cands, pts_text, reader=None):

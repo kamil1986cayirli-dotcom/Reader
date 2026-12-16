@@ -1,7 +1,7 @@
 {
-  "version": "v014",
-  "trained_at": "2026-12-16T10:36:29",
-  "parent": "v012",
+  "version": "v015",
+  "trained_at": "2026-12-16T14:22:00",
+  "parent": "v014",
   "data": "gercek",
   "n_char_samples": 46213,
   "n_plate_samples": 15861,
@@ -14,7 +14,7 @@
     "char_acc": 0.0,
     "n": 0
   },
-  "promoted": false,
+  "promoted": true,
   "train_seconds": 887.2,
   "calibration": {
     "n": 559,
@@ -52,7 +52,8 @@
     "tek_sonuc_dogruluk": 0.9819,
     "pts_dogruluk": 0.9383,
     "yeni_zor_10": "4/10 model, 6/10 tek sonuç",
-    "eski_birlesim_kurali": 0.98
+    "eski_birlesim_kurali": 0.98,
+    "uclu_sonuc_dogruluk": 0.9982
   },
   "real_test_note": "v013 (ayni ayarlar, test ve 10 yeni goruntu disarida) olcumu; v014 tum veriyle egitildi, kalibrasyon v013 test okumalarindan",
   "ayarlar": {
@@ -65,5 +66,19 @@
   "pts_calibration": {
     "n": 550,
     "brier": 0.013068909393978303
+  },
+  "derin_model": {
+    "tur": "CRNN (CNN + 2 katman BiLSTM + CTC), ONNX",
+    "giris": "1x32x128 gri",
+    "dosya": "derin.onnx",
+    "egitim": "1740 gerçek + 537 test görüntüsü kırpımı, 1600 sentetik plaka, 250 tur",
+    "olcum_modeli_test": {
+      "derin": 0.9819,
+      "pts": 0.9383,
+      "klasik": 0.9746,
+      "uclu_sonuc": 0.9982,
+      "yeni_zor_10": "9/10 derin, 9/10 üçlü"
+    },
+    "not": "Ölçüm, test görüntüleri dışarıda bırakılarak eğitilen ölçüm modeliyle yapıldı; kalibrasyon aynı okumalardan"
   }
 }

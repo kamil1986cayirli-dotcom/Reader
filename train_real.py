@@ -28,7 +28,7 @@ from .config import CLS2IDX, MODELS_DIR, PLATE_H, PLATE_W
 from .pipeline import (GARBAGE, PlateReader, Segment, char_features, generate_candidates, mask_overlays,
                        order_quad, plate_features, quad_iou, segment_chars, warp_plate)
 from .realdata import REAL_DIR, load_align, load_index
-from .train import (_aug_char, _jitter_quad, _next_version, _svm, current_version, fit_calibrator,
+from .train import (_aug_char, _jitter_quad, _next_version, _svm, current_version, derin_modeli_tasi, fit_calibrator,
                     load_feedback, load_reader, force_align, chars_from_known_quad, FEEDBACK_DIR, FEEDBACK_WEIGHT)
 
 FEAT_DIR = REAL_DIR / "features"
@@ -212,6 +212,7 @@ def fit(cap_char=CHAR_CAP, cap_plate=9000, log=print):
     vdir.mkdir(parents=True)
     joblib.dump({"char_clf": char_clf, "plate_clf": plate_clf, "scaler_c": sc_c, "scaler_p": sc_p,
                  "calibrator": None, "detector": det}, vdir / "model.joblib", compress=3)
+    derin_modeli_tasi(current_version(), vdir)
     meta = {"version": version, "trained_at": datetime.now().isoformat(timespec="seconds"),
             "parent": current_version(), "data": "gercek" if not sup else "hibrit", "n_char_samples": int(len(yc)),
             "n_plate_samples": int(len(yp)), "n_real_images": n_real_imgs, "n_synth_support": int(len(sup[1])) if sup else 0,

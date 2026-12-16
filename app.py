@@ -23,7 +23,8 @@ def _install_base_model(root):
     import hashlib as _h
     models = root / "models"
     models.mkdir(exist_ok=True)
-    digest = _h.md5((root / "model.joblib").read_bytes()).hexdigest()
+    ek = [f for f in ("derin.onnx", "derin.json") if (root / f).exists()]  # derin model klasik modelle birlikte kurulur
+    digest = _h.md5(b"".join((root / f).read_bytes() for f in ["model.joblib"] + ek)).hexdigest()
     marker = models / ".base_model_hash"
     if marker.exists() and marker.read_text().strip() == digest:
         return
@@ -31,6 +32,8 @@ def _install_base_model(root):
     ver = f"v{(max(nums) + 1 if nums else 1):03d}"
     (models / ver).mkdir()
     shutil.copy(root / "model.joblib", models / ver / "model.joblib")
+    for f in ek:
+        shutil.copy(root / f, models / ver / f)
     meta = json.loads((root / "meta.json").read_text()) if (root / "meta.json").exists() else {}
     meta.update({"version": ver, "promoted": True, "note": "GitHub'dan yüklenen temel model"})
     meta.setdefault("n_feedback_used", 0)
@@ -47,7 +50,7 @@ def _restore_layout():
     if not (root / "config.py").exists():
         return
     (root / "plaka").mkdir(exist_ok=True)
-    for f in ("__init__.py", "config.py", "pipeline.py", "synth.py", "train.py", "realistic.py", "realdata.py", "batch.py", "train_real.py", "detector.py", "loc_eval.py", "square.py", "otopark.py", "arac_tipi.py"):
+    for f in ("__init__.py", "config.py", "pipeline.py", "synth.py", "train.py", "realistic.py", "realdata.py", "batch.py", "train_real.py", "detector.py", "loc_eval.py", "square.py", "otopark.py", "arac_tipi.py", "derin.py"):
         if (root / f).exists():
             shutil.copy(root / f, root / "plaka" / f)
     (root / "plaka" / "__init__.py").touch()
@@ -61,7 +64,7 @@ def _restore_layout():
 _restore_layout()
 
 from plaka.config import AUTO_RETRAIN_EVERY, FEEDBACK_DIR, MODELS_DIR  # noqa: E402
-from plaka.pipeline import draw_result, draw_segments, format_plate, is_valid_plate, tek_sonuc  # noqa: E402
+from plaka.pipeline import draw_result, draw_segments, format_plate, is_valid_plate, uclu_sonuc  # noqa: E402
 from plaka.realdata import parse_name  # noqa: E402
 from plaka.arac_tipi import (ARAC_TIPLERI, GUVEN_ESIGI, AracTipiTahminci, egit as arac_tipi_egit,  # noqa: E402
                              etiket_kaydet as arac_tipi_etiket_kaydet, plaka_kutusu)
@@ -352,11 +355,12 @@ def oku_ve_dogrula(name, data, pts_elle=""):
         cache[key] = (img, meta, res, cands)
     img, meta, res, cands = cache[key]
     pts = (meta["plate"] or pts_elle or "").replace(" ", "").upper()
-    t = tek_sonuc(res, cands, pts, reader)
+    t = uclu_sonuc(res, cands, pts, reader, reader.derin, img)
     alternatifler = list(dict.fromkeys(h["text"] for h in cands[:12] if h["text"]))[:5]
     return {"key": key, "alternatifler": alternatifler, "img": img, "res": res, "pts": pts, "model": res.plate or "", "nihai": t["plaka"],
             "kaynak": t["kaynak"], "guven": t["guven"], "model_guven": t["model_guven"], "pts_guven": t["pts_guven"],
-            "dogrulandi": t["kaynak"] == "ortak", "kamera_zamani": kamera_zamani(meta["time"]),
+            "derin": t["derin_plaka"], "derin_guven": t["derin_guven"],
+            "dogrulandi": t["kaynak"] == "ortak" or "+" in t["kaynak"], "kamera_zamani": kamera_zamani(meta["time"]),
             "kutu": plaka_kutusu(meta["bbox"], res.quad)}
 
 
@@ -423,16 +427,29 @@ def fis_html(r):
     return '<table class="fis">' + "".join(f"<tr><td>{k}</td><td>{v}</td></tr>" for k, v in r) + "</table>"
 
 
+KAYNAK_ADI = {"model": "klasik model", "pts": "PTS", "derin": "derin model"}
+
+
+def kaynak_aciklamasi(kaynak):
+    """uclu_sonuc/tek_sonuc kaynak alanının ekranda gösterilecek açıklaması."""
+    if kaynak == "ortak":
+        return "tüm okumalar aynı"
+    parcalar = kaynak.split("+")
+    if len(parcalar) > 1:
+        return " ve ".join(KAYNAK_ADI[p] for p in parcalar) + " aynı okudu"
+    return f"okumalar farklı, güveni en yüksek olan {KAYNAK_ADI[kaynak]} seçildi"
+
+
 def okuma_detayi(o):
     with st.expander("Okuma detayı"):
         st.image(to_rgb(draw_result(o["img"], o["res"])), width="stretch")
         pg = f' (güven %{o["pts_guven"] * 100:.0f})' if o.get("pts_guven") is not None else ""
-        kaynak = {"ortak": "PTS ve model aynı okudu", "pts": "güveni yüksek olan PTS okuması seçildi",
-                  "model": "güveni yüksek olan model okuması seçildi"}[o["kaynak"]]
+        dg = (f' · Derin model: <b>{html.escape(format_plate(o["derin"]) or "yok")}</b> '
+              f'(güven %{o["derin_guven"] * 100:.0f})') if o.get("derin_guven") is not None else ""
         st.markdown(f'<div class="muted">PTS okuması: <b>{html.escape(format_plate(o["pts"]) or "yok")}</b>{pg} · '
-                    f'Model okuması: <b>{html.escape(format_plate(o["model"]) or "yok")}</b> '
-                    f'(güven %{o["model_guven"] * 100:.0f})<br>Sonuç: <b>{html.escape(format_plate(o["nihai"]))}</b>, '
-                    f'{kaynak}.</div>', unsafe_allow_html=True)
+                    f'Klasik model: <b>{html.escape(format_plate(o["model"]) or "yok")}</b> '
+                    f'(güven %{o["model_guven"] * 100:.0f}){dg}<br>Sonuç: <b>{html.escape(format_plate(o["nihai"]))}</b>, '
+                    f'{kaynak_aciklamasi(o["kaynak"])}.</div>', unsafe_allow_html=True)
 
 
 def pts_eksik_girdisi(o, onek):
@@ -447,8 +464,8 @@ def sayfa_giris():
     files = st.file_uploader("Giriş kamerası görüntüsü", type=["jpg", "jpeg", "png", "bmp"],
                              accept_multiple_files=True, key="giris_up", label_visibility="collapsed")
     if not files:
-        st.markdown('<div class="empty">Giriş kamerasından gelen görüntüyü yükleyin. Plaka PTS ve model tarafından '
-                    'aynı okunursa giriş kaydı otomatik açılır.</div>', unsafe_allow_html=True)
+        st.markdown('<div class="empty">Giriş kamerasından gelen görüntüyü yükleyin. PTS, klasik model ve derin modelden '
+                    'en az ikisi aynı plakayı okursa giriş kaydı otomatik açılır.</div>', unsafe_allow_html=True)
     islenen = st.session_state.setdefault("_giris_islenen", {})
     for f in files or []:
         data = f.getvalue()
@@ -471,7 +488,7 @@ def sayfa_giris():
                                    else ("info", "Araç zaten içeride", f"Açık kayıt No {gid}"))
                     banner(*islenen[k0])
                 else:
-                    banner("warn", "Operatör onayı gerekli", "PTS ve model plakayı farklı okudu")
+                    banner("warn", "Operatör onayı gerekli", "Okumalar birbirinden farklı")
                     pts_eksik_girdisi(o, "g")
                     onay = st.text_input("Teyit edilen plaka", value=format_plate(o["nihai"]), key=f"gonay_{k0}")
                     if st.button("Onayla ve girişi aç", key=f"gbtn_{k0}", type="primary", width="stretch"):
@@ -566,12 +583,13 @@ def sayfa_cikis():
     if k0 in eslesen:  # bu çıkış daha önce eşleştirildi (otomatik veya operatör onayıyla)
         giris, durum, adaylar = kayit.giris_getir(eslesen[k0]["giris"]), eslesen[k0]["durum"], []
     else:
-        durum, adaylar = giris_eslestir(o["pts"], o["model"], o["alternatifler"], kayit.acik_plakalar())
+        durum, adaylar = giris_eslestir(o["pts"], o["model"], o["alternatifler"], kayit.acik_plakalar(),
+                                         o.get("derin") or "")
         giris = kayit.acik_giris(adaylar[0]) if durum in ("kesin", "teyit") else None
     if st.session_state.get(f"red_{k0}"):
         giris, durum = None, "yok"
     plaka = giris["plaka"] if giris else o["nihai"]
-    eslesme_notu = {"kesin": "PTS ve model aynı okudu", "teyit": "PTS ve model farklı; okumalardan biri giriş kaydıyla eşleşti",
+    eslesme_notu = {"kesin": "En az iki okuma aynı plakayı verdi", "teyit": "Okumalar farklı; yalnızca biri giriş kaydıyla eşleşti",
                     "operator": "Benzer giriş kaydı operatör onayıyla eşleştirildi"}.get(durum, "")
     adim = [("Plaka doğrulama", "ok" if giris else "bad"), ("Giriş eşleştirme", "off"),
             ("Ücret hesabı", "off"), ("HGS tahsilat", "off")]
@@ -587,7 +605,7 @@ def sayfa_cikis():
         adim[1] = ("Giriş eşleştirme", "bad")
         neden = "Okunan plakaya ait açık giriş kaydı bulunamadı"
         if o["pts"] and o["model"] and o["pts"] != o["model"]:
-            neden += " (PTS ve model farklı okudu)"
+            neden += " (okumalar birbirinden farklı)"
         sonuc = ("bad", "Gişeye yönlendirildi", neden)
     else:
         adim[1] = ("Giriş eşleştirme", "ok")
@@ -836,10 +854,11 @@ def sayfa_okuma():
             if h["text"] not in seen:
                 seen.add(h["text"])
                 alts.append((h["text"], h["score"]))
-        t = tek_sonuc(res, cands, meta["plate"], reader)
+        t = uclu_sonuc(res, cands, meta["plate"], reader, reader.derin, img)
         final, src, conf = t["plaka"], t["kaynak"], t["guven"]
         res.model_plate, res.pts_plate, res.source = res.plate, meta["plate"] or "", src
         res.model_guven, res.pts_guven = t["model_guven"], t["pts_guven"]
+        res.derin_plate, res.derin_guven = t["derin_plaka"], t["derin_guven"]
         if final != res.plate:
             alts = [(final, 0.0)] + [a for a in alts if a[0] != final]
         res.plate, res.confidence = final, conf
@@ -867,13 +886,14 @@ def sayfa_okuma():
             with right:
                 st.markdown('<div class="sec-title">Okunan plaka</div>' + plate_html(res.plate), unsafe_allow_html=True)
                 st.markdown(confidence_html(s), unsafe_allow_html=True)
-                if getattr(res, "pts_plate", ""):
-                    kaynak = {"ortak": "Model ve PTS aynı okudu", "pts": "Güveni yüksek olan PTS okuması seçildi",
-                              "model": "Güveni yüksek olan model okuması seçildi"}[res.source]
+                if getattr(res, "pts_plate", "") or res.derin_guven is not None:
+                    kaynak = kaynak_aciklamasi(res.source).capitalize()
+                    dg = (f" · Derin model: {html.escape(format_plate(res.derin_plate) or '-')} "
+                          f"(%{res.derin_guven * 100:.0f})") if res.derin_guven is not None else ""
                     pg = f" (%{res.pts_guven * 100:.0f})" if res.pts_guven is not None else ""
-                    st.markdown(f'<div class="muted">PTS: {html.escape(format_plate(res.pts_plate))}{pg} · '
-                                f'Model: {html.escape(format_plate(res.model_plate) or "-")} '
-                                f'(%{res.model_guven * 100:.0f}) · {kaynak}</div>', unsafe_allow_html=True)
+                    st.markdown(f'<div class="muted">PTS: {html.escape(format_plate(res.pts_plate) or "-")}{pg} · '
+                                f'Klasik model: {html.escape(format_plate(res.model_plate) or "-")} '
+                                f'(%{res.model_guven * 100:.0f}){dg} · {kaynak}</div>', unsafe_allow_html=True)
                 if res.char_conf:
                     st.markdown('<div class="sec-title">Karakter bazında güven</div>'
                                 + chips_html(res.plate, res.char_conf), unsafe_allow_html=True)
