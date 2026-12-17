@@ -360,6 +360,7 @@ def oku_ve_dogrula(name, data, pts_elle=""):
     return {"key": key, "alternatifler": alternatifler, "img": img, "res": res, "pts": pts, "model": res.plate or "", "nihai": t["plaka"],
             "kaynak": t["kaynak"], "guven": t["guven"], "model_guven": t["model_guven"], "pts_guven": t["pts_guven"],
             "derin": t["derin_plaka"], "derin_guven": t["derin_guven"],
+            "kismi": t["kismi_desenler"], "kismi_okuma": t["kismi_okuma"],
             "dogrulandi": t["kaynak"] == "ortak" or "+" in t["kaynak"], "kamera_zamani": kamera_zamani(meta["time"]),
             "kutu": plaka_kutusu(meta["bbox"], res.quad)}
 
@@ -432,6 +433,8 @@ KAYNAK_ADI = {"model": "klasik model", "pts": "PTS", "derin": "derin model"}
 
 def kaynak_aciklamasi(kaynak):
     """uclu_sonuc/tek_sonuc kaynak alanının ekranda gösterilecek açıklaması."""
+    if kaynak == "okunamadi":
+        return "okumalar birbirini tutmuyor ve güvenleri çok düşük, plaka okunamadı kabul edildi"
     if kaynak == "ortak":
         return "tüm okumalar aynı"
     parcalar = kaynak.split("+")
@@ -448,8 +451,11 @@ def okuma_detayi(o):
               f'(güven %{o["derin_guven"] * 100:.0f})') if o.get("derin_guven") is not None else ""
         st.markdown(f'<div class="muted">PTS okuması: <b>{html.escape(format_plate(o["pts"]) or "yok")}</b>{pg} · '
                     f'Klasik model: <b>{html.escape(format_plate(o["model"]) or "yok")}</b> '
-                    f'(güven %{o["model_guven"] * 100:.0f}){dg}<br>Sonuç: <b>{html.escape(format_plate(o["nihai"]))}</b>, '
-                    f'{kaynak_aciklamasi(o["kaynak"])}.</div>', unsafe_allow_html=True)
+                    f'(güven %{o["model_guven"] * 100:.0f}){dg}<br>Sonuç: <b>{html.escape(format_plate(o["nihai"]) or "okunamadı")}</b>, '
+                    f'{kaynak_aciklamasi(o["kaynak"])}.'
+                    + (f'<br>Görüntüde okunabilen kısım: <b>{html.escape(o["kismi_okuma"].replace("?", "_"))}</b>'
+                       if not o["nihai"] and o.get("kismi_okuma") else "")
+                    + '</div>', unsafe_allow_html=True)
 
 
 def pts_eksik_girdisi(o, onek):
@@ -488,7 +494,13 @@ def sayfa_giris():
                                    else ("info", "Araç zaten içeride", f"Açık kayıt No {gid}"))
                     banner(*islenen[k0])
                 else:
-                    banner("warn", "Operatör onayı gerekli", "Okumalar birbirinden farklı")
+                    if o["nihai"]:
+                        banner("warn", "Operatör onayı gerekli", "Okumalar birbirinden farklı")
+                    else:
+                        gorunen = (o.get("kismi_okuma") or "").replace("?", "_")
+                        banner("warn", "Plaka okunamadı, operatör onayı gerekli",
+                               f"Görüntüde okunabilen kısım: {html.escape(gorunen)}" if gorunen
+                               else "Görüntüde plaka okunamadı")
                     pts_eksik_girdisi(o, "g")
                     onay = st.text_input("Teyit edilen plaka", value=format_plate(o["nihai"]), key=f"gonay_{k0}")
                     if st.button("Onayla ve girişi aç", key=f"gbtn_{k0}", type="primary", width="stretch"):
@@ -584,7 +596,7 @@ def sayfa_cikis():
         giris, durum, adaylar = kayit.giris_getir(eslesen[k0]["giris"]), eslesen[k0]["durum"], []
     else:
         durum, adaylar = giris_eslestir(o["pts"], o["model"], o["alternatifler"], kayit.acik_plakalar(),
-                                         o.get("derin") or "")
+                                         o.get("derin") or "", o.get("kismi") or [])
         giris = kayit.acik_giris(adaylar[0]) if durum in ("kesin", "teyit") else None
     if st.session_state.get(f"red_{k0}"):
         giris, durum = None, "yok"
@@ -601,6 +613,13 @@ def sayfa_cikis():
         sonuc = ("warn", "Operatör onayı gerekli",
                  f"Okunan plaka ({format_plate(o['nihai']) or 'okunamadı'}) için birebir giriş kaydı yok. "
                  f"Benzer giriş kaydı: {', '.join(format_plate(p) for p in adaylar)}")
+    elif giris is None and durum == "kismi":
+        adim[1] = ("Giriş eşleştirme", "bad")
+        onay_adaylari = adaylar
+        gorunen = o["kismi_okuma"].replace("?", "_")
+        sonuc = ("warn", "Plaka tam okunamadı, operatör onayı gerekli",
+                 f"Görüntüde okunabilen kısım: {html.escape(gorunen)}. Bu kısma uyan içerideki araç: "
+                 f"{', '.join(format_plate(p) for p in adaylar)}. Bu araç mı?")
     elif giris is None:
         adim[1] = ("Giriş eşleştirme", "bad")
         neden = "Okunan plakaya ait açık giriş kaydı bulunamadı"
@@ -859,7 +878,8 @@ def sayfa_okuma():
         res.model_plate, res.pts_plate, res.source = res.plate, meta["plate"] or "", src
         res.model_guven, res.pts_guven = t["model_guven"], t["pts_guven"]
         res.derin_plate, res.derin_guven = t["derin_plaka"], t["derin_guven"]
-        if final != res.plate:
+        res.kismi_okuma = t["kismi_okuma"]
+        if final and final != res.plate:
             alts = [(final, 0.0)] + [a for a in alts if a[0] != final]
         res.plate, res.confidence = final, conf
         results.append((name, data, img, res, alts))
@@ -885,6 +905,9 @@ def sayfa_okuma():
                              caption="Düzeltilmiş plaka ve karakter kesitleri", width="stretch")
             with right:
                 st.markdown('<div class="sec-title">Okunan plaka</div>' + plate_html(res.plate), unsafe_allow_html=True)
+                if not res.plate and getattr(res, "kismi_okuma", ""):
+                    st.markdown(f'<div class="muted">Görüntüde okunabilen kısım: '
+                                f'<b>{html.escape(res.kismi_okuma.replace("?", "_"))}</b></div>', unsafe_allow_html=True)
                 st.markdown(confidence_html(s), unsafe_allow_html=True)
                 if getattr(res, "pts_plate", "") or res.derin_guven is not None:
                     kaynak = kaynak_aciklamasi(res.source).capitalize()

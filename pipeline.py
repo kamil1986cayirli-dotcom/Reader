@@ -808,18 +808,51 @@ def tek_sonuc(best, cands, pts_text, reader=None):
     return dict(sonuc, plaka=model, kaynak="model", guven=mg)
 
 
+OKUNAMADI_ESIGI = 0.30   # okumalar birbirini tutmuyor ve en yüksek güven bunun altındaysa plaka "okunamadı"
+KISMI_KARAKTER_ESIGI = 0.6
+
+
+def kismi_desenler(ham, en_dusuk_guven=0.05, en_cok=3):
+    """Derin modelin ham okumalarından görünen kısmı çıkarır; emin olunmayan karakterler '?' olur.
+    Örnek: plakanın sağ tarafı güneş parlamasında kaybolduğunda '34KJ?'. En olası okuma önce gelir."""
+    out = []
+    for i, h in enumerate(ham):
+        if i and h["guven"] < en_dusuk_guven:
+            continue
+        d = "".join(c if g >= KISMI_KARAKTER_ESIGI else "?" for c, g in zip(h["metin"], h["karakter_guven"]))
+        if d not in out:
+            out.append(d)
+    return out[:en_cok]
+
+
 def uclu_sonuc(best, cands, pts_text, reader=None, derin=None, img=None):
     """PTS, klasik model ve derin modelden tek sonuç.
 
     En az ikisi aynı plakayı okuduysa o plaka döner (çoğunluk). Üçü de farklıysa güveni en
     yüksek olan döner. Derin model yüklü değilse tek_sonuc ile aynı davranır.
+    Okumalar birbirini tutmuyor ve en yüksek güven OKUNAMADI_ESIGI altındaysa plaka boş döner
+    (kaynak 'okunamadi'); bu durumda kismi_okuma ve ham_okumalar kısmi eşleştirmede kullanılır.
     """
+    sonuc = _uclu_karar(best, cands, pts_text, reader, derin, img)
+    sonuc.setdefault("ham_okumalar", [])
+    sonuc["kismi_desenler"] = kismi_desenler(sonuc["ham_okumalar"])
+    sonuc["kismi_okuma"] = sonuc["kismi_desenler"][0] if sonuc["kismi_desenler"] else ""
+    if sonuc["plaka"] and sonuc["kaynak"] != "ortak" and "+" not in sonuc["kaynak"] \
+            and sonuc["guven"] < OKUNAMADI_ESIGI:
+        sonuc.update(plaka="", kaynak="okunamadi")
+    elif not sonuc["plaka"]:
+        sonuc["kaynak"] = "okunamadi"
+    return sonuc
+
+
+def _uclu_karar(best, cands, pts_text, reader=None, derin=None, img=None):
     sonuc = tek_sonuc(best, cands, pts_text, reader)
     sonuc.update(derin_plaka="", derin_guven=None, derin_alternatifler=[])
     if derin is None or img is None or not best.aday_dortgenler:
         return sonuc
     d = derin.oku(mask_overlays(img), best.aday_dortgenler)
-    sonuc.update(derin_plaka=d["plaka"], derin_guven=d["guven"], derin_alternatifler=d["alternatifler"])
+    sonuc.update(derin_plaka=d["plaka"], derin_guven=d["guven"], derin_alternatifler=d["alternatifler"],
+                 ham_okumalar=d.get("ham", []))
     pts = sonuc["pts_plaka"] if sonuc["pts_plaka"] and is_valid_plate(sonuc["pts_plaka"]) else ""
     karar = cogunluk_karari([("model", sonuc["model_plaka"], sonuc["model_guven"]),
                              ("pts", pts, sonuc["pts_guven"] or 0.0),

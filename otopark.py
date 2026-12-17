@@ -212,7 +212,44 @@ def plaka_farki(a, b):
     return onceki[-1]
 
 
-def giris_eslestir(pts, model, alternatifler, acik_plakalar, derin=""):
+def _desen_eslesmesi(desen, plaka):
+    """Kısmi okuma deseninin ('?' bilinmeyen) plakayla sıralı eşleşen bilinen karakter sayısı (LCS)."""
+    n, m = len(desen), len(plaka)
+    t = [[0] * (m + 1) for _ in range(n + 1)]
+    for i in range(1, n + 1):
+        for j in range(1, m + 1):
+            a = desen[i - 1]
+            esit = t[i - 1][j - 1] + (a != "?") if (a == "?" or a == plaka[j - 1]) else -1
+            t[i][j] = max(t[i - 1][j], t[i][j - 1], esit)
+    return t[n][m]
+
+
+def kismi_eslestir(desenler, acik_plakalar, en_az=4, en_cok=5):
+    """Plakanın bir kısmı okunabildiğinde açık giriş kayıtları içinde uyanları bulur.
+
+    desenler: '34KJ?' gibi kısmi okumalar ('?' emin olunmayan karakter). Bir kayıt, desenin bilinen
+    karakterlerinden en az en_az tanesi aynı sırayla plakada geçiyorsa ve il kodu tutuyorsa aday olur.
+    En çok karakteri tutan kayıtlar döner (eşitlikte hepsi, en fazla en_cok).
+    """
+    puan = {}
+    for d in desenler:
+        bilinen = sum(c != "?" for c in d)
+        if bilinen < en_az:
+            continue
+        izin = 0 if bilinen < 6 else 1   # uzun okumada bir karakter hatası tolere edilir
+        for p in acik_plakalar:
+            if d[:2].isdigit() and p[:2] != d[:2]:
+                continue
+            k = _desen_eslesmesi(d, p)
+            if k >= en_az and bilinen - k <= izin:
+                puan[p] = max(puan.get(p, 0), k)
+    if not puan:
+        return []
+    en_iyi = max(puan.values())
+    return sorted(p for p, k in puan.items() if k == en_iyi)[:en_cok]
+
+
+def giris_eslestir(pts, model, alternatifler, acik_plakalar, derin="", kismi=()):
     """Çıkış okumasını içerideki araçlarla eşleştirir.
 
     Okumalar: PTS, klasik model ve (varsa) derin model.
@@ -221,6 +258,7 @@ def giris_eslestir(pts, model, alternatifler, acik_plakalar, derin=""):
       'teyit'  okumalar farklı, ama bunlardan yalnızca biri açık bir giriş kaydıyla birebir eşleşiyor
                (giriş kaydı da girişte doğrulandığı için bu eşleşme kabul edilir)
       'benzer' birebir eşleşme yok; bir karakter farkla eşleşen kayıt(lar) var, operatör onayı gerekir
+      'kismi'  plaka tam okunamadı; görünen kısmı (kismi desenleri) uyan kayıt(lar) var, operatör onayı gerekir
       'yok'    eşleşen kayıt yok
     adaylar: eşleşen giriş plakaları
     """
@@ -239,7 +277,10 @@ def giris_eslestir(pts, model, alternatifler, acik_plakalar, derin=""):
         return "benzer", birebir
     bakilan = list(dict.fromkeys(okunan + [p for p in alternatifler if p]))
     benzer = sorted({g for g in acik for p in bakilan if plaka_farki(p, g) == 1 or p == g})
-    return ("benzer", benzer) if benzer else ("yok", [])
+    if benzer:
+        return "benzer", benzer
+    uyan = kismi_eslestir([k for k in kismi if k], acik)
+    return ("kismi", uyan) if uyan else ("yok", [])
 
 
 def islem_no_uret(giris_id, plaka):

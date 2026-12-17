@@ -30,17 +30,21 @@ def _duzlestir(gri, quad):
     return (p - p.mean()) / (p.std() + 1e-3)
 
 
-def _coz(logit):
-    """Açgözlü CTC çözümü: (metin, yol olasılığı)."""
+def _coz(logit, karakter=False):
+    """Açgözlü CTC çözümü: (metin, yol olasılığı[, karakter güvenleri])."""
     e = np.exp(logit - logit.max(-1, keepdims=True))
     pr = e / e.sum(-1, keepdims=True)
     yol = pr.argmax(-1)
-    metin, onceki = [], 0
-    for k in yol:
+    metin, kg, onceki = [], [], 0
+    for t, k in enumerate(yol):
         if k != 0 and k != onceki:
             metin.append(ALFABE[k - 1])
+            kg.append(float(pr[t, k]))
+        elif k != 0 and kg:
+            kg[-1] = max(kg[-1], float(pr[t, k]))
         onceki = k
-    return "".join(metin), float(np.exp(np.log(pr.max(-1) + 1e-9).sum()))
+    yol_g = float(np.exp(np.log(pr.max(-1) + 1e-9).sum()))
+    return ("".join(metin), yol_g, kg) if karakter else ("".join(metin), yol_g)
 
 
 class DerinOkuyucu:
@@ -79,16 +83,21 @@ class DerinOkuyucu:
             for sx, sy in PAYLAR:
                 X.append(_duzlestir(gri, c + (q - c) * [sx, sy]))
         if not X:
-            return dict(plaka="", guven=0.0, alternatifler=[])
+            return dict(plaka="", guven=0.0, alternatifler=[], ham=[])
         logit = self.oturum.run(None, {"goruntu": np.stack(X)[:, None].astype(np.float32)})[0]
-        oy, en_iyi_yol = {}, {}
-        for metin, g in (_coz(l) for l in logit):
+        oy, en_iyi_yol, ham = {}, {}, {}
+        for metin, g, kg in (_coz(l, karakter=True) for l in logit):
+            if len(metin) >= 3 and (metin not in ham or g > ham[metin][0]):
+                ham[metin] = (g, kg)
             if is_valid_plate(metin):
                 oy[metin] = oy.get(metin, 0.0) + g
                 en_iyi_yol[metin] = max(en_iyi_yol.get(metin, 0.0), g)
+        # geçerli biçimde olmasa da okunan tüm metinler: plakanın bir kısmı görünmediğinde kısmi eşleştirme için
+        ham = [dict(metin=m, guven=g, karakter_guven=kg)
+               for m, (g, kg) in sorted(ham.items(), key=lambda kv: -kv[1][0])][:8]
         if not oy:
-            return dict(plaka="", guven=0.0, alternatifler=[])
+            return dict(plaka="", guven=0.0, alternatifler=[], ham=ham)
         sirali = sorted(oy, key=oy.get, reverse=True)
         plaka = sirali[0]
         return dict(plaka=plaka, guven=self.guven(en_iyi_yol[plaka], oy[plaka] / len(X)),
-                    alternatifler=sirali[1:4])
+                    alternatifler=sirali[1:4], ham=ham)
